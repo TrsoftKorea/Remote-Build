@@ -39,7 +39,7 @@ namespace TrueBase.Editor.MacBuild
                 "-o", "ServerAliveCountMax=4",
                 "-o", "StrictHostKeyChecking=accept-new",
             };
-            var key = MacBuildSettings.KeyFile;
+            var key = MacBuildSettings.SshKeyFile;
             if (key.Length > 0)
                 args.AddRange(new[] { "-i", key });
             args.Add(MacBuildSettings.Target);

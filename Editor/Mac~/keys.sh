@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Upload keys and signing for builds on this Mac. The 맥에서 빌드 window (업로드 키 등록) sends the files
+# Upload keys and signing for builds on this Mac. The 맥에서 빌드 window (설정 › 업로드 키) sends the files
 # and calls this; nothing here needs a person at the Mac.
 # Usage: keys.sh status <game>                 -> what a build of <game> would use, one "name<TAB>value" line each
 #        keys.sh check-asc <asc.env>           -> sign in to App Store Connect with that key

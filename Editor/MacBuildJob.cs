@@ -50,7 +50,11 @@ namespace TrueBase.Editor.MacBuild
         public string Error { get; private set; }
         public string LogPath { get; private set; }
         public DateTime StartedAt { get; }
+        public DateTime FinishedAt { get; private set; }
         public int Version { get; private set; }
+
+        /// <summary>걸린 시간. 도는 중이면 지금까지.</summary>
+        public TimeSpan Elapsed => (Running ? DateTime.Now : FinishedAt) - StartedAt;
 
         private MacBuildJob(MacBuildOptions options)
         {
@@ -145,6 +149,7 @@ namespace TrueBase.Editor.MacBuild
             }
             finally
             {
+                FinishedAt = DateTime.Now;
                 Running = false;
                 EditorApplication.update -= Pump;
                 if (reloadLocked)
@@ -276,7 +281,7 @@ namespace TrueBase.Editor.MacBuild
             if (code == ExitBadInput)
                 throw new MacBuildException("맥 빌드 명령이 시작하지 못했습니다(끝 코드 2). 인자나 맥의 키·서명 파일을 로그에서 확인하세요.");
             if (code == MacBuildShell.SshConnectFailed)
-                throw new MacBuildException("맥에 접속하지 못했습니다. 「맥 연결」에서 접속 확인을 눌러 보세요.");
+                throw new MacBuildException("맥에 접속하지 못했습니다. 설정의 「맥 연결」에서 「다시 확인」을 눌러 보세요.");
             if (code != 0)
                 throw new MacBuildException($"맥 빌드가 실패했습니다(끝 코드 {code}). 로그를 보세요.");
         }

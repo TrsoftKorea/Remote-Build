@@ -50,6 +50,9 @@ namespace TrueBase.Editor.MacBuild
             set => EditorPrefs.SetString(Prefix + "KeyFile", (value ?? "").Trim());
         }
 
+        /// <summary>ssh 에 넘길 키 파일. 이 칸에 토큰을 잘못 넣으면 ssh 가 그 글자를 경고로 찍어 빌드 로그에 남으므로 없는 것으로 본다.</summary>
+        public static string SshKeyFile => MacBuildRemote.LooksLikeToken(KeyFile) ? "" : KeyFile;
+
         public static string RemoteCommand
         {
             get => EditorPrefs.GetString(Prefix + "RemoteCommand", DefaultRemoteCommand);

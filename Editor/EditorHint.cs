@@ -8,16 +8,18 @@ namespace TrueBase.Editor.MacBuild
     {
         private static GUIStyle _style;
 
-        private static GUIStyle Style => _style ??= new GUIStyle(EditorStyles.miniLabel) { wordWrap = true };
+        internal static GUIStyle Style => _style ??= new GUIStyle(EditorStyles.miniLabel) { wordWrap = true };
 
-        public static void Draw(string text)
+        public static void Draw(string text, GUIStyle style = null)
         {
             if (string.IsNullOrEmpty(text))
                 return;
             using (new EditorGUILayout.HorizontalScope())
             {
-                GUILayout.Space(EditorGUIUtility.labelWidth + 2 + EditorGUI.indentLevel * 15);
-                EditorGUILayout.LabelField(text, Style);
+                style ??= Style;
+                var indent = EditorGUIUtility.labelWidth + 2;
+                GUILayout.Space(indent);
+                EditorGUILayout.LabelField(MacBuildUi.KeepWords(text, style, indent), style);
             }
         }
     }

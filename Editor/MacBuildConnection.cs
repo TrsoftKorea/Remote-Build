@@ -104,7 +104,7 @@ namespace TrueBase.Editor.MacBuild
         /// <summary>쓸 공개 키 경로. 설정한 키 → 기본 키 → 새로 만든 ed25519 순.</summary>
         private static string EnsureKey()
         {
-            var configured = MacBuildSettings.KeyFile;
+            var configured = MacBuildSettings.SshKeyFile;
             if (configured.Length > 0)
             {
                 var pub = configured + ".pub";

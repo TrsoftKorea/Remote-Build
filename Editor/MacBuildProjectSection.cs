@@ -11,7 +11,7 @@ using UnityEngine;
 namespace TrueBase.Editor.MacBuild
 {
     /// <summary>
-    /// 맥에서 빌드 창의 「게임 빌드 설정」. 값은 <c>ProjectSettings/TrueBaseMacBuild.json</c> 에 두고 커밋한다 —
+    /// 맥에서 빌드 창 설정 탭의 「게임 빌드 설정」과 「Android 서명」. 게임 빌드 설정 값은 <c>ProjectSettings/TrueBaseMacBuild.json</c> 에 두고 커밋한다 —
     /// 맥 빌드 명령이 빌드하는 커밋의 이 파일을 읽어, 빈 칸은 기본값(기본 빌드 함수·업로드 키에 등록한 Apple 팀)을 쓴다.
     /// Android 서명은 저장소에 둘 수 없어 맥에 보낸다(<c>~/.truebase/signing/&lt;저장소 이름&gt;.keystore·.json</c>).
     /// </summary>
@@ -44,47 +44,48 @@ namespace TrueBase.Editor.MacBuild
         public static void Draw(bool locked)
         {
             _config ??= Load();
-            _show = EditorGUILayout.Foldout(_show, "게임 빌드 설정", true);
-            if (!_show)
-                return;
-
-            using (new EditorGUI.IndentLevelScope())
             using (new EditorGUI.DisabledScope(locked))
             {
-                EditorGUI.BeginChangeCheck();
-                var ios = EditorGUILayout.TextField("iOS 빌드 함수", _config.iosMethod).Trim();
-                FieldHint(ios, MethodPattern, "비우면 기본 빌드 함수. 네임스페이스.클래스.함수 형식의 정적 함수 이름",
-                    "네임스페이스.클래스.함수 형식이 아닙니다");
-                var android = EditorGUILayout.TextField("Android 빌드 함수", _config.androidMethod).Trim();
-                FieldHint(android, MethodPattern, "비우면 기본 빌드 함수. 네임스페이스.클래스.함수 형식의 정적 함수 이름",
-                    "네임스페이스.클래스.함수 형식이 아닙니다");
-                var team = EditorGUILayout.TextField("Apple 팀 ID", _config.appleTeam).Trim();
-                FieldHint(team, TeamPattern, "비우면 업로드 키에 등록한 팀. Apple 개발자 계정 › 멤버십의 영문 대문자와 숫자 10자리",
-                    "영문 대문자와 숫자 10자리가 아닙니다");
-
-                if (EditorGUI.EndChangeCheck())
-                {
-                    _config.iosMethod = ios;
-                    _config.androidMethod = android;
-                    _config.appleTeam = team;
-                    if (Valid(ios, MethodPattern) && Valid(android, MethodPattern) && Valid(team, TeamPattern))
-                        Save(_config);
-                }
-                EditorHint.Draw("바꾼 값은 커밋해야 맥 빌드에 들어갑니다");
-
-                EditorGUILayout.Space(6);
-                DrawSigning();
-                MacBuildKeysSection.Draw();
+                using (MacBuildUi.Card())
+                    DrawConfig();
+                using (MacBuildUi.Card())
+                    DrawSigning();
+                using (MacBuildUi.Card())
+                    MacBuildKeysSection.Draw();
             }
         }
 
-        private static void FieldHint(string value, Regex pattern, string hint, string error)
+        private static void DrawConfig()
         {
-            if (Valid(value, pattern))
-                EditorHint.Draw(hint);
-            else
-                EditorGUILayout.HelpBox(error, MessageType.Error);
+            var custom = _config.iosMethod.Length > 0 || _config.androidMethod.Length > 0 || _config.appleTeam.Length > 0;
+            _show = MacBuildUi.CardHeader("게임 빌드 설정", _show, custom ? "직접 지정" : "기본값");
+            if (!_show)
+                return;
+
+            EditorGUI.BeginChangeCheck();
+            var ios = EditorGUILayout.TextField("iOS 빌드 함수", _config.iosMethod).Trim();
+            FieldHint(ios, MethodPattern, "비우면 기본 빌드 함수. 네임스페이스.클래스.함수 형식의 정적 함수 이름",
+                "네임스페이스.클래스.함수 형식이 아닙니다");
+            var android = EditorGUILayout.TextField("Android 빌드 함수", _config.androidMethod).Trim();
+            FieldHint(android, MethodPattern, "비우면 기본 빌드 함수. 네임스페이스.클래스.함수 형식의 정적 함수 이름",
+                "네임스페이스.클래스.함수 형식이 아닙니다");
+            var team = EditorGUILayout.TextField("Apple 팀 ID", _config.appleTeam).Trim();
+            FieldHint(team, TeamPattern, "비우면 업로드 키에 등록한 팀. Apple 개발자 계정 › 멤버십의 영문 대문자와 숫자 10자리",
+                "영문 대문자와 숫자 10자리가 아닙니다");
+
+            if (EditorGUI.EndChangeCheck())
+            {
+                _config.iosMethod = ios;
+                _config.androidMethod = android;
+                _config.appleTeam = team;
+                if (Valid(ios, MethodPattern) && Valid(android, MethodPattern) && Valid(team, TeamPattern))
+                    Save(_config);
+            }
+            MacBuildUi.Message("바꾼 값은 커밋해야 맥 빌드에 들어갑니다.");
         }
+
+        private static void FieldHint(string value, Regex pattern, string hint, string error) =>
+            MacBuildUi.FieldNote(Valid(value, pattern), hint, error);
 
         private static bool Valid(string value, Regex pattern) => value.Length == 0 || pattern.IsMatch(value);
 
@@ -118,39 +119,22 @@ namespace TrueBase.Editor.MacBuild
 
         private static void DrawSigning()
         {
-            _showSigning = EditorGUILayout.Foldout(_showSigning, "Android 서명 등록", true);
+            _showSigning = MacBuildUi.CardHeader("Android 서명", _showSigning);
             if (!_showSigning)
                 return;
 
-            using (new EditorGUI.IndentLevelScope())
-            {
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    _keystorePath = EditorGUILayout.TextField("키스토어 파일", _keystorePath);
-                    if (GUILayout.Button("찾기", GUILayout.Width(50)))
-                    {
-                        var picked = EditorUtility.OpenFilePanel("키스토어 파일", Path.GetDirectoryName(Application.dataPath), "");
-                        if (!string.IsNullOrEmpty(picked))
-                            _keystorePath = picked;
-                        GUI.FocusControl(null);
-                    }
-                }
-                EditorHint.Draw("출시용 키스토어 파일 경로. .keystore 또는 .jks");
-                _keystorePass = EditorGUILayout.PasswordField("키스토어 비밀번호", _keystorePass);
-                _aliasPass = EditorGUILayout.PasswordField("키 비밀번호", _aliasPass);
-                EditorHint.Draw("Player Settings › 서명에 넣는 두 비밀번호. 이 PC 에는 저장하지 않습니다");
+            MacBuildUi.FileField("키스토어 파일", ref _keystorePath, "", Path.GetDirectoryName(Application.dataPath));
+            EditorHint.Draw("출시용 키스토어 파일 경로. .keystore 또는 .jks");
+            MacBuildUi.Gap();
+            _keystorePass = EditorGUILayout.PasswordField("키스토어 비밀번호", _keystorePass);
+            _aliasPass = EditorGUILayout.PasswordField("키 비밀번호", _aliasPass);
+            EditorHint.Draw("Player Settings › 서명에 넣는 두 비밀번호. 이 PC 에는 저장하지 않습니다");
+            MacBuildUi.Gap();
 
-                var ready = File.Exists(_keystorePath) && _keystorePass.Length > 0 && _aliasPass.Length > 0 && MacBuildSettings.IsConfigured;
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    GUILayout.FlexibleSpace();
-                    using (new EditorGUI.DisabledScope(!ready || _sending))
-                        if (GUILayout.Button(_sending ? "보내는 중…" : "맥에 등록", GUILayout.Width(100)))
-                            _ = SendSigningAsync();
-                }
-                if (!string.IsNullOrEmpty(_signingMessage))
-                    EditorGUILayout.HelpBox(_signingMessage, _signingOk ? MessageType.Info : MessageType.Error);
-            }
+            var ready = File.Exists(_keystorePath) && _keystorePass.Length > 0 && _aliasPass.Length > 0 && MacBuildSettings.IsConfigured;
+            if (MacBuildUi.RightButton(_sending ? "보내는 중…" : "맥에 등록", ready && !_sending))
+                _ = SendSigningAsync();
+            MacBuildUi.Message(_signingMessage, _signingOk ? MacBuildTone.Good : MacBuildTone.Error);
         }
 
         private static async Task SendSigningAsync()

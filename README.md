@@ -7,12 +7,19 @@
 Package Manager의 **Add package from git URL**에 아래 주소를 넣습니다.
 
 ```text
-https://github.com/TrsoftKorea/TrueBase-MacBuild.git#v0.1.0
+https://github.com/TrsoftKorea/TrueBase-MacBuild.git#v0.1.1
 ```
 
 메뉴는 **TrueSoft › 맥에서 빌드**입니다. 쓰는 법은 [맥에서 빌드 가이드](https://base.truesoft.kr/docs/guide/start/mac-build.html)를 참고하세요.
 
 ## 업데이트 내역
+
+### 0.1.1
+
+- 창을 「빌드」와 「설정」 탭으로 나눔. 빌드 탭에는 고르는 것과 빌드 시작·결과·로그만 둠
+- 맥 연결 상태를 색과 함께 한 줄로 표시하고, 할 일이 있을 때만 설정으로 가는 버튼을 보임
+- 빌드에 걸린 시간 표시
+- 맥 빌드 토큰을 SSH 키 파일 칸에 잘못 넣으면 알림
 
 ### 0.1.0
 

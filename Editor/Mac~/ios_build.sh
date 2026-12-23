@@ -19,12 +19,12 @@ SRC="${SRC:A}"
 BIN="${0:A:h}"; ROOT=~/Project/BuildOut; LOGROOT=~/Project/BuildLogs
 KC=~/Library/Keychains/build.keychain-db; KCPW=~/private_keys/build-keychain.pw
 ENVF=${ASC_ENV:-$HOME/private_keys/asc.env}
-[[ -f "$ENVF" ]] || { echo "== App Store Connect 키 없음 — 맥에서 빌드 창의 업로드 키 등록에서 등록하세요" >&2; exit 2; }
+[[ -f "$ENVF" ]] || { echo "== App Store Connect 키 없음 — 맥에서 빌드 창 설정의 업로드 키에서 등록하세요" >&2; exit 2; }
 source "$ENVF"
 [[ -z "$TEAM" ]] && TEAM=${ASC_TEAM_ID:-}
 [[ -z "$TEAM" && -f "$ROOT/ExportOptions.plist" ]] && TEAM=$(/usr/libexec/PlistBuddy -c "Print :teamID" "$ROOT/ExportOptions.plist" 2>/dev/null || true)
-[[ -n "$TEAM" ]] || { echo "== Apple 팀 ID 없음 — 게임 빌드 설정이나 업로드 키 등록에 넣으세요" >&2; exit 2; }
-[[ -f "$KC" && -f "$KCPW" ]] || { echo "== Apple 배포 인증서 없음 — 맥에서 빌드 창의 업로드 키 등록에서 등록하세요" >&2; exit 2; }
+[[ -n "$TEAM" ]] || { echo "== Apple 팀 ID 없음 — 맥에서 빌드 창 설정의 게임 빌드 설정이나 업로드 키에 넣으세요" >&2; exit 2; }
+[[ -f "$KC" && -f "$KCPW" ]] || { echo "== Apple 배포 인증서 없음 — 맥에서 빌드 창 설정의 업로드 키에서 등록하세요" >&2; exit 2; }
 JOB="$ROOT/.jobs/$$"; HELD=${BUILD_LOCK_HELD:-0}
 source "$BIN/lock.sh"
 mkdir -p "$ROOT/.jobs" "$LOGROOT"
