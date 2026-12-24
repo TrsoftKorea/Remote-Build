@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Release build on this Mac from a pushed commit: git -> Unity -> (iOS: Xcode/archive/TestFlight | Android: aab/apk -> Play)
-# Shipped in the TrueBase Mac Build package (Editor/Mac~). Its 맥에서 빌드 window installs a newer copy here by itself
+# Shipped in the Mac Build package (Editor/Mac~). Its Mac Build window installs a newer copy here by itself
 # (VERSION in this folder) — edit the package copy, not this one.
 # Usage: build.sh --platform ios|android --repo URL [--commit SHA|branch] [--upload] [--build N]
 #                 [--store google|onestore] [--format aab|apk]
@@ -9,7 +9,7 @@
 #   Android defaults: --store google --format aab. onestore: file only (no upload); format defaults to apk.
 #   --repo     git URL of the game. Each repo gets its own folder ~/Project/BuildOut/games/<name>/
 #              (src + Unity Library cache, android outputs, optional build.conf).
-# Upload keys per game (registered from the 맥에서 빌드 window): ~/.truebase/keys/<name>/{asc.env, play.json} -> ASC_ENV, PLAY_KEY.
+# Upload keys per game (registered from the Mac Build window): ~/.truebase/keys/<name>/{asc.env, play.json} -> ASC_ENV, PLAY_KEY.
 #              Missing -> this Mac's defaults (~/private_keys/asc.env, ~/private_keys/play-service-account.json).
 # Unity: the version in the commit's ProjectSettings/ProjectVersion.txt, from /Applications/Unity/Hub/Editor/<ver>[-x86_64],
 #        one that runs on this CPU and has the platform module. Missing -> installed with ~/.unity/bin/unity (Unity CLI,
@@ -73,7 +73,7 @@ if git show "$SHA:.gitattributes" 2>/dev/null | grep -q "filter=lfs" && ! git lf
 fi
 git checkout -q -f --detach "$SHA"; git reset -q --hard "$SHA"; git clean -q -ffd
 echo "== 커밋 $(git log -1 --format='%h %s' | cut -c1-80)"
-# Per-game settings committed in the game repo (맥에서 빌드 › 게임 빌드 설정) win over build.conf.
+# Per-game settings committed in the game repo (Mac Build › 게임 빌드 설정) win over build.conf.
 GCFG=ProjectSettings/TrueBaseMacBuild.json
 if [[ -f "$GCFG" ]]; then
   CFG=$(/usr/bin/python3 -I -c 'import json,sys

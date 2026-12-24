@@ -1,13 +1,15 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using UnityEditor;
 using UnityEngine;
 
 namespace TrueBase.Editor.MacBuild
 {
     /// <summary>
-    /// <c>TrueSoft &gt; 맥에서 빌드</c> — 깃허브에 올린 커밋 번호를 맥에 보내 맥이 빌드·업로드한다.
+    /// <c>TrueSoft &gt; Mac Build</c> 의 「빌드」와 「설정」 — 깃허브에 올린 커밋 번호를 맥에 보내 맥이 빌드·업로드한다.
     /// 맥 접속 값은 운영 콘솔에서 저절로 받는다. PC 마다 할 일은 맥 빌드 토큰 넣기와 「이 PC 등록」 한 번이다.
     /// 빌드할 때마다 쓰는 것은 「빌드」, 처음 한 번 넣는 것은 「설정」 탭에 둔다.
     /// </summary>
@@ -33,6 +35,12 @@ namespace TrueBase.Editor.MacBuild
         [SerializeField] private double _checkedAt;
         [SerializeField] private bool _checkOk;
         [NonSerialized] private bool _checking;
+        [NonSerialized] private bool _loadingBranches;
+        private List<string> _branches = new List<string>();
+        private string _currentBranch = "";
+        private string _branchError;
+        [NonSerialized] private double _branchesAt = double.MinValue;
+        [NonSerialized] private bool _wasActive = true;
         private Vector2 _settingsScroll;
         private Vector2 _scroll;
         private bool _follow = true;
@@ -42,11 +50,25 @@ namespace TrueBase.Editor.MacBuild
         private MacBuildJob _logJob;
         private double _nextRepaint;
 
-        [MenuItem("TrueSoft/맥에서 빌드")]
-        public static void Open()
+        [MenuItem("TrueSoft/Mac Build/빌드", priority = 0)]
+        public static void OpenBuild()
         {
-            var window = GetWindow<MacBuildWindow>("맥에서 빌드");
+            var window = Open();
+            // 맥 연결 전이면 빌드할 수 없다 — 설정 탭을 보인다.
+            if (MacBuildSettings.IsConfigured)
+                window._tab = BuildTab;
+            else
+                window.ShowMacSettings();
+        }
+
+        [MenuItem("TrueSoft/Mac Build/설정", priority = 1)]
+        public static void OpenSettings() => Open()._tab = SettingsTab;
+
+        private static MacBuildWindow Open()
+        {
+            var window = GetWindow<MacBuildWindow>("Mac Build");
             window.minSize = new Vector2(420, 480);
+            return window;
         }
 
         private void OnEnable()
@@ -54,9 +76,23 @@ namespace TrueBase.Editor.MacBuild
             if (!MacBuildSettings.IsConfigured)
                 ShowMacSettings();
             CheckIfStale();
+            LoadBranchesIfStale();
+            ReadCurrentBranch();
         }
 
-        private void OnFocus() => CheckIfStale();
+        private void OnFocus()
+        {
+            CheckIfStale();
+            LoadBranchesIfStale();
+            ReadCurrentBranch();
+        }
+
+        private void LoadBranchesIfStale()
+        {
+            var now = EditorApplication.timeSinceStartup;
+            if (now - _branchesAt > RecheckSeconds)
+                LoadBranches();
+        }
 
         // 창을 오래 열어 둔 사이 콘솔에서 맥 주소를 바꿨을 수 있다. 컴파일마다 다시 묻지는 않는다.
         private void CheckIfStale()
@@ -71,6 +107,12 @@ namespace TrueBase.Editor.MacBuild
 
         private void Update()
         {
+            // 유니티 밖에서 브랜치를 바꾸고 돌아왔을 수 있다.
+            var active = UnityEditorInternal.InternalEditorUtility.isApplicationActive;
+            if (active && !_wasActive)
+                ReadCurrentBranch();
+            _wasActive = active;
+
             var job = MacBuildJob.Current;
             if (job != null && job.Version != _seenVersion)
             {
@@ -182,7 +224,7 @@ namespace TrueBase.Editor.MacBuild
             var token = EditorGUILayout.PasswordField("맥 빌드 토큰", MacBuildRemote.Token);
             if (EditorGUI.EndChangeCheck())
                 MacBuildRemote.Token = token;
-            EditorHint.Draw("운영 콘솔 트루베이스 설정 › 맥 빌드에서 발급한 토큰");
+            EditorHint.Draw("운영 콘솔 설정 › 서비스 연결 › 맥 빌드에서 발급한 토큰");
             MacBuildUi.Gap();
 
             var key = MacBuildSettings.KeyFile;
@@ -285,8 +327,83 @@ namespace TrueBase.Editor.MacBuild
                 DrawResult(job);
         }
 
-        private static void DrawOptions()
+        /// <summary>이 PC 의 현재 브랜치를 읽는다. 통신하지 않는다.</summary>
+        private async void ReadCurrentBranch()
         {
+            try
+            {
+                var branch = await MacBuildSource.CurrentBranchAsync(MacBuildJob.ProjectRoot, CancellationToken.None);
+                if (this == null || branch == _currentBranch)
+                    return;
+                _currentBranch = branch;
+                Repaint();
+            }
+            catch (Exception)
+            {
+                // 깃이 없으면 브랜치 목록을 받을 때 까닭을 보인다.
+            }
+        }
+
+        /// <summary>깃허브의 브랜치 목록을 받는다.</summary>
+        private async void LoadBranches()
+        {
+            if (_loadingBranches)
+                return;
+            _loadingBranches = true;
+            _branchesAt = EditorApplication.timeSinceStartup;
+            _branchError = null;
+            try
+            {
+                _branches = await MacBuildSource.RemoteBranchesAsync(MacBuildJob.ProjectRoot, CancellationToken.None);
+            }
+            catch (Exception e)
+            {
+                _branchError = e.Message;
+            }
+            finally
+            {
+                _loadingBranches = false;
+                if (this != null)
+                    Repaint();
+            }
+        }
+
+        private string CurrentCommitName => string.IsNullOrEmpty(_currentBranch) ? "현재 커밋" : $"현재 커밋 ({_currentBranch})";
+
+        private void DrawBranch()
+        {
+            var branch = MacBuildSettings.Branch;
+            if (MacBuildUi.Dropdown("브랜치", branch.Length == 0 ? CurrentCommitName : branch, out var field))
+            {
+                var menu = new GenericMenu();
+                menu.AddItem(new GUIContent(MenuText(CurrentCommitName)), branch.Length == 0, () => MacBuildSettings.Branch = "");
+                menu.AddSeparator("");
+                foreach (var name in _branches)
+                    menu.AddItem(new GUIContent(MenuText(name)), name == branch, () => MacBuildSettings.Branch = name);
+                if (_branches.Count > 0)
+                    menu.AddSeparator("");
+                if (_loadingBranches)
+                    menu.AddDisabledItem(new GUIContent("목록 받는 중"));
+                else
+                    menu.AddItem(new GUIContent("목록 새로 받기"), false, LoadBranches);
+                menu.DropDown(field);
+            }
+
+            if (!string.IsNullOrEmpty(_branchError))
+                MacBuildUi.Message(_branchError, MacBuildTone.Error);
+            else if (branch.Length > 0 && _branches.Count > 0 && !_branches.Contains(branch))
+                MacBuildUi.Message("깃허브에 없는 브랜치입니다. 다시 고르세요.", MacBuildTone.Error);
+            else
+                return;
+            MacBuildUi.Gap();
+        }
+
+        // 메뉴는 / 를 하위 메뉴로 나눈다. 브랜치 이름이 그대로 보이게 닮은 글자로 바꿔 보인다.
+        private static string MenuText(string name) => name.Replace('/', '\u2215');
+
+        private void DrawOptions()
+        {
+            DrawBranch();
             var platform = (MacBuildPlatform)MacBuildUi.Choice("플랫폼", (int)MacBuildSettings.Platform, PlatformNames);
             if (platform != MacBuildSettings.Platform)
                 MacBuildSettings.Platform = platform;
@@ -331,6 +448,7 @@ namespace TrueBase.Editor.MacBuild
                 Store = MacBuildSettings.Store,
                 Format = MacBuildSettings.Format,
                 Upload = Uploadable && MacBuildSettings.Upload,
+                Branch = MacBuildSettings.Branch,
             };
             if (MacBuildJob.Start(options))
                 _follow = true;
@@ -346,7 +464,7 @@ namespace TrueBase.Editor.MacBuild
                 if (MacBuildUi.Button("취소"))
                     job.Cancel();
             }
-            DrawUncommitted(job);
+            DrawSource(job);
         }
 
         private static void DrawResult(MacBuildJob job)
@@ -367,7 +485,7 @@ namespace TrueBase.Editor.MacBuild
                     MacBuildUi.Message(job.Result);
                 else if (!job.Canceled)
                     MacBuildUi.Message(job.Error, MacBuildTone.Error);
-                DrawUncommitted(job);
+                DrawSource(job);
             }
         }
 
@@ -380,12 +498,15 @@ namespace TrueBase.Editor.MacBuild
             GUILayout.Label(text, GUILayout.Height(22), GUILayout.ExpandWidth(false));
         }
 
-        private static void DrawUncommitted(MacBuildJob job)
+        // 어느 커밋이 빌드됐는지, 무엇이 빠졌는지.
+        private static void DrawSource(MacBuildJob job)
         {
-            if (job.Uncommitted == 0)
+            var source = job.Source;
+            if (source == null)
                 return;
             MacBuildUi.Gap();
-            MacBuildUi.Message($"커밋하지 않은 변경 {job.Uncommitted}개는 이 빌드에 들어가지 않습니다.", MacBuildTone.Warning);
+            MacBuildUi.Message(source.Label);
+            MacBuildUi.Message(source.Excluded, MacBuildTone.Warning);
         }
 
         // ── 로그 ──

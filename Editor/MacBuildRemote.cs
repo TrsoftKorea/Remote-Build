@@ -11,7 +11,7 @@ namespace TrueBase.Editor.MacBuild
 {
     /// <summary>
     /// 맥 접속 값을 운영 콘솔에서 받는다. 맥 하나를 모든 게임이 같이 써서 트루베이스 저장소에 한 벌만 있다.
-    /// 마스터가 콘솔 「트루베이스 설정 › 맥 빌드」에서 발급한 맥 빌드 토큰을 보내면 저장소가 확인한 뒤 돌려준다.
+    /// 콘솔(프로젝트의 「설정 › 서비스 연결 › 맥 빌드」나 마스터의 「트루베이스 설정」)에서 발급한 맥 빌드 토큰을 보내면 저장소가 확인한 뒤 돌려준다.
     /// 토큰은 PC 마다 EditorPrefs 에 둔다 — 게임 저장소에 들어가면 안 된다.
     /// </summary>
     internal static class MacBuildRemote
@@ -75,7 +75,7 @@ namespace TrueBase.Editor.MacBuild
                     // 폐기된 토큰이면 받아 둔 사본도 버려 이 PC 의 빌드를 멈춘다. 통신 실패 때는 사본을 그대로 쓴다.
                     MacBuildSettings.Host = "";
                     MacBuildSettings.User = "";
-                    return "맥 빌드 토큰이 맞지 않거나 폐기됐습니다. 운영 콘솔 트루베이스 설정 › 맥 빌드에서 새로 발급해 넣으세요.";
+                    return "맥 빌드 토큰이 맞지 않거나 폐기됐습니다. 운영 콘솔 설정 › 서비스 연결 › 맥 빌드에서 새로 발급해 넣으세요.";
                 }
                 var error = reply?.Value<string>("error");
                 return "운영 콘솔에서 맥 연결 값을 받지 못했습니다. " + (string.IsNullOrWhiteSpace(error) ? $"{request.error} (HTTP {request.responseCode})" : error);

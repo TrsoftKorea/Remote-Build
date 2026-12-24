@@ -12,7 +12,7 @@ using UnityEngine;
 namespace TrueBase.Editor.MacBuild
 {
     /// <summary>
-    /// 맥에서 빌드 창의 「업로드 키」. 스토어에 올리는 키를 이 게임 몫으로 맥에 보낸다
+    /// Mac Build 창의 「업로드 키」. 스토어에 올리는 키를 이 게임 몫으로 맥에 보낸다
     /// (<c>~/.truebase/keys/&lt;저장소 이름&gt;/</c> — 없으면 맥 기본 키). 서명 인증서는 맥의 빌드 키체인 하나에 모인다.
     /// 보내면 맥이 그 키로 스토어에 로그인해 보고, 안 되면 저장하지 않는다.
     /// </summary>

@@ -127,17 +127,26 @@ namespace TrueBase.Editor.MacBuild
         /// <summary>
         /// 프로세스를 띄워 출력 줄을 넘겨받고 끝 코드를 돌려준다. 취소하면 프로세스를 끄고 <see cref="OperationCanceledException"/>.
         /// </summary>
-        public static async Task<int> RunAsync(string file, string arguments, Action<string> onLine, CancellationToken cancel, string workingDirectory = null)
+        /// <param name="onError">오류 출력 줄을 따로 받을 때. 비우면 <paramref name="onLine"/> 으로 함께 간다.</param>
+        public static async Task<int> RunAsync(string file, string arguments, Action<string> onLine, CancellationToken cancel, string workingDirectory = null, Action<string> onError = null)
         {
             using var process = StartProcess(file, arguments, workingDirectory);
             process.OutputDataReceived += (_, e) => { if (e.Data != null) onLine(e.Data.TrimEnd('\r')); };
-            process.ErrorDataReceived += (_, e) => { if (e.Data != null) onLine(e.Data.TrimEnd('\r')); };
+            process.ErrorDataReceived += (_, e) => { if (e.Data != null) (onError ?? onLine)(e.Data.TrimEnd('\r')); };
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
             process.StandardInput.Close();
 
             using (cancel.Register(() => Kill(process)))
-                await Task.Run(() => process.WaitForExit()).ConfigureAwait(false);
+                await Task.Run(() =>
+                {
+                    while (!process.WaitForExit(500))
+                    {
+                    }
+                    // 남은 출력까지 받는다. 취소했으면 기다리지 않는다 — 남은 자식이 출력을 쥐고 있으면 그것이 끝날 때까지 멈춘다.
+                    if (!cancel.IsCancellationRequested)
+                        process.WaitForExit();
+                }).ConfigureAwait(false);
 
             cancel.ThrowIfCancellationRequested();
             return process.ExitCode;
@@ -181,6 +190,14 @@ namespace TrueBase.Editor.MacBuild
         {
             try
             {
+                if (process.HasExited)
+                    return;
+                // git 은 통신을 자식 프로세스에 맡긴다. 겉만 끄면 자식이 끝까지 돈다.
+                if (Application.platform == RuntimePlatform.WindowsEditor)
+                {
+                    using var killer = Process.Start(new ProcessStartInfo("taskkill", $"/T /F /PID {process.Id}") { UseShellExecute = false, CreateNoWindow = true });
+                    killer?.WaitForExit(5000);
+                }
                 if (!process.HasExited)
                     process.Kill();
             }

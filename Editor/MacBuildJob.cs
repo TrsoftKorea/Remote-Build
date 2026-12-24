@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEditor;
@@ -18,10 +16,13 @@ namespace TrueBase.Editor.MacBuild
         public MacBuildStore Store;
         public MacBuildFormat Format;
         public bool Upload;
+
+        /// <summary>깃허브의 브랜치. 비우면 현재 커밋.</summary>
+        public string Branch;
     }
 
     /// <summary>
-    /// 맥 빌드 한 번: 깃허브에 올린 커밋인지 확인 → 맥 빌드 명령에 커밋 번호를 넘겨 빌드(·업로드).
+    /// 맥 빌드 한 번: 깃허브에서 빌드할 커밋을 정함(<see cref="MacBuildSource"/>) → 맥 빌드 명령에 커밋 번호를 넘겨 빌드(·업로드).
     /// 에디터를 막지 않도록 비동기로 돌고, 도는 동안 스크립트 다시 불러오기를 잠근다 —
     /// 풀리면 이 상태가 사라져 띄운 ssh 가 주인 없이 남는다.
     /// </summary>
@@ -41,7 +42,7 @@ namespace TrueBase.Editor.MacBuild
         private int _progressId = -1;
         private string _stage = "";
         private string _result;
-        private int _uncommitted;
+        private MacBuildSource _source;
 
         public MacBuildOptions Options { get; }
         public bool Running { get; private set; }
@@ -55,6 +56,8 @@ namespace TrueBase.Editor.MacBuild
 
         /// <summary>걸린 시간. 도는 중이면 지금까지.</summary>
         public TimeSpan Elapsed => (Running ? DateTime.Now : FinishedAt) - StartedAt;
+
+        public static string ProjectRoot => Directory.GetParent(Application.dataPath)!.FullName;
 
         private MacBuildJob(MacBuildOptions options)
         {
@@ -73,10 +76,10 @@ namespace TrueBase.Editor.MacBuild
             get { lock (_gate) return _result; }
         }
 
-        /// <summary>빌드에 안 들어간 커밋 안 한 변경 수.</summary>
-        public int Uncommitted
+        /// <summary>빌드하는 커밋. 아직 정하지 않았으면 null.</summary>
+        public MacBuildSource Source
         {
-            get { lock (_gate) return _uncommitted; }
+            get { lock (_gate) return _source; }
         }
 
         public string[] Lines
@@ -104,7 +107,7 @@ namespace TrueBase.Editor.MacBuild
                 OpenLog();
                 EditorApplication.LockReloadAssemblies();
                 reloadLocked = true;
-                _progressId = Progress.Start("맥에서 빌드", null, Progress.Options.Indefinite);
+                _progressId = Progress.Start("Mac Build", null, Progress.Options.Indefinite);
                 Progress.RegisterCancelCallback(_progressId, () =>
                 {
                     Cancel();
@@ -117,7 +120,9 @@ namespace TrueBase.Editor.MacBuild
                     throw new MacBuildException("맥 연결 값을 아직 받지 못했습니다.");
 
                 SetStage("커밋 확인");
-                var (commit, repo) = await CheckCommitAsync(token);
+                var source = await MacBuildSource.ResolveAsync(ProjectRoot, Options.Branch, Log, token);
+                lock (_gate)
+                    _source = source;
 
                 SetStage("맥 빌드 명령 확인");
                 var (scripts, scriptsMessage) = await MacBuildScripts.EnsureAsync();
@@ -126,7 +131,7 @@ namespace TrueBase.Editor.MacBuild
                 token.ThrowIfCancellationRequested();
 
                 SetStage("맥에 요청");
-                await RemoteBuildAsync(commit, repo, token);
+                await RemoteBuildAsync(source.Commit, source.Repo, token);
 
                 Succeeded = true;
                 Log("끝났습니다.");
@@ -160,84 +165,10 @@ namespace TrueBase.Editor.MacBuild
                 Bump();
 
                 if (Succeeded)
-                    Debug.Log("[맥에서 빌드] 끝났습니다. " + Result + " 로그: " + LogPath);
+                    Debug.Log("[Mac Build] 끝났습니다. " + Result + " 로그: " + LogPath);
                 else
-                    Debug.LogWarning("[맥에서 빌드] " + Error + " 로그: " + LogPath);
+                    Debug.LogWarning("[Mac Build] " + Error + " 로그: " + LogPath);
             }
-        }
-
-        // 맥은 깃허브(origin)에 있는 커밋만 가져와 빌드한다. 올리지 않은 커밋이면 막는다.
-        // 추적하지 않는 새 파일은 보지 않는다 — 깃이 모르는 파일이라 어차피 빌드에 안 들어간다.
-        private async Task<(string Commit, string Repo)> CheckCommitAsync(CancellationToken token)
-        {
-            var root = Directory.GetParent(Application.dataPath)!.FullName;
-
-            var (code, lines) = await GitAsync(root, "status --porcelain --untracked-files=no", token);
-            if (code != 0)
-                throw new MacBuildException("이 프로젝트에서 깃을 읽지 못했습니다. " + string.Join(" ", lines.Take(3)));
-            // 여러 세션이 한 폴더를 같이 쓰면 커밋 안 한 변경이 늘 있다. 막지 않고 빠진다는 것만 알린다.
-            if (lines.Count > 0)
-            {
-                Log($"커밋하지 않은 변경 {lines.Count}개는 이번 빌드에 들어가지 않습니다.");
-                foreach (var line in lines.Take(10))
-                    Log("  " + line.Trim());
-                if (lines.Count > 10)
-                    Log($"  외 {lines.Count - 10}개");
-                lock (_gate)
-                    _uncommitted = lines.Count;
-            }
-
-            (code, lines) = await GitAsync(root, "fetch --quiet origin", token);
-            if (code != 0)
-                throw new MacBuildException("깃허브에서 최신 상태를 받지 못했습니다. " + string.Join(" ", lines.Take(3)));
-
-            (code, lines) = await GitAsync(root, "rev-parse HEAD", token);
-            var commit = lines.FirstOrDefault()?.Trim() ?? "";
-            if (code != 0 || commit.Length != 40)
-                throw new MacBuildException("지금 커밋을 읽지 못했습니다.");
-
-            (code, lines) = await GitAsync(root, "branch -r --contains HEAD", token);
-            if (code != 0 || lines.All(l => string.IsNullOrWhiteSpace(l)))
-                throw new MacBuildException("깃허브에 올리지 않은 커밋이 있습니다. 올린 뒤 누르세요.");
-
-            (_, lines) = await GitAsync(root, "log -1 --format=%h%x20%s", token);
-            Log("커밋: " + (lines.FirstOrDefault() ?? commit));
-
-            (code, lines) = await GitAsync(root, "remote get-url origin", token);
-            var repo = RepoForMac(lines.FirstOrDefault());
-            if (code != 0 || repo == null)
-                throw new MacBuildException("이 프로젝트의 깃허브 주소(origin)를 읽지 못했습니다.");
-            Log("저장소: " + repo);
-            return (commit, repo);
-        }
-
-        // 맥은 자기 깃허브 로그인으로 받는다. 주소에 박힌 계정·토큰은 맥 명령과 로그에 남지 않게 뗀다.
-        // 맥 셸에 작은따옴표로 넘기므로 주소에 쓰는 글자만 받는다.
-        private static string RepoForMac(string url)
-        {
-            url = url?.Trim();
-            if (string.IsNullOrEmpty(url))
-                return null;
-            var scheme = url.IndexOf("://", StringComparison.Ordinal);
-            if (scheme > 0)
-            {
-                var at = url.IndexOf('@', scheme + 3);
-                var slash = url.IndexOf('/', scheme + 3);
-                if (at > 0 && (slash < 0 || at < slash))
-                    url = url.Substring(0, scheme + 3) + url.Substring(at + 1);
-            }
-            return Regex.IsMatch(url, @"^[A-Za-z0-9@:/._~+-]+$") ? url : null;
-        }
-
-        private async Task<(int Code, List<string> Lines)> GitAsync(string root, string arguments, CancellationToken token)
-        {
-            var lines = new List<string>();
-            var code = await MacBuildShell.RunAsync(MacBuildShell.Git, arguments, line =>
-            {
-                lock (lines)
-                    lines.Add(line);
-            }, token, root);
-            return (code, lines);
         }
 
         private string PidFile => $"\"$HOME/.truebase-build-{_token}.pid\"";
@@ -277,7 +208,7 @@ namespace TrueBase.Editor.MacBuild
             }
 
             if (code == ExitCanceled)
-                throw new MacBuildException("맥에서 빌드가 취소됐습니다.");
+                throw new MacBuildException("맥 빌드가 취소됐습니다.");
             if (code == ExitBadInput)
                 throw new MacBuildException("맥 빌드 명령이 시작하지 못했습니다(끝 코드 2). 인자나 맥의 키·서명 파일을 로그에서 확인하세요.");
             if (code == MacBuildShell.SshConnectFailed)
@@ -365,8 +296,7 @@ namespace TrueBase.Editor.MacBuild
 
         private void OpenLog()
         {
-            var projectRoot = Directory.GetParent(Application.dataPath)!.FullName;
-            var folder = Path.Combine(projectRoot, "Logs", "MacBuild");
+            var folder = Path.Combine(ProjectRoot, "Logs", "MacBuild");
             Directory.CreateDirectory(folder);
             LogPath = Path.Combine(folder, $"{StartedAt:yyyyMMdd-HHmmss}.log");
             _log = new StreamWriter(LogPath, append: false, new UTF8Encoding(false)) { AutoFlush = true };

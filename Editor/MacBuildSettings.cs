@@ -21,7 +21,7 @@ namespace TrueBase.Editor.MacBuild
     }
 
     /// <summary>
-    /// 맥 접속 값과 마지막 선택. EditorPrefs(이 PC 전체, 프로젝트 공통)에 둔다.
+    /// 맥 접속 값과 마지막 선택. 브랜치만 빼고 EditorPrefs(이 PC 전체, 프로젝트 공통)에 둔다.
     /// 주소·계정·명령은 콘솔에서 받은 값(<see cref="MacBuildRemote"/>)의 사본이라, 콘솔에 닿지 않아도 지난번 값으로 빌드한다.
     /// </summary>
     internal static class MacBuildSettings
@@ -81,6 +81,13 @@ namespace TrueBase.Editor.MacBuild
         {
             get => EditorPrefs.GetBool(Prefix + "Upload", true);
             set => EditorPrefs.SetBool(Prefix + "Upload", value);
+        }
+
+        /// <summary>빌드할 깃허브 브랜치. 비우면 현재 커밋. 프로젝트마다 따로, 이 PC 에만 둔다(UserSettings).</summary>
+        public static string Branch
+        {
+            get => EditorUserSettings.GetConfigValue("TrueBase.MacBuild.Branch") ?? "";
+            set => EditorUserSettings.SetConfigValue("TrueBase.MacBuild.Branch", value ?? "");
         }
 
         public static bool IsConfigured => Host.Length > 0 && User.Length > 0;

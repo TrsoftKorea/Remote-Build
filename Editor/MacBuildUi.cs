@@ -14,7 +14,7 @@ namespace TrueBase.Editor.MacBuild
         Error,
     }
 
-    /// <summary>맥에서 빌드 창의 공용 부품. 색·여백·글자 크기는 여기서만 정한다.</summary>
+    /// <summary>Mac Build 창의 공용 부품. 색·여백·글자 크기는 여기서만 정한다.</summary>
     internal static class MacBuildUi
     {
         public const float LabelWidth = 128;
@@ -155,6 +155,15 @@ namespace TrueBase.Editor.MacBuild
             var picked = GUI.Toolbar(new Rect(field.x, rect.y, field.width, rect.height), index, names);
             Gap();
             return picked;
+        }
+
+        /// <summary>목록을 펼쳐 고르는 칸. 눌렸으면 true 와 목록을 띄울 자리.</summary>
+        public static bool Dropdown(string label, string value, out Rect field)
+        {
+            field = EditorGUI.PrefixLabel(EditorGUILayout.GetControlRect(), new GUIContent(label));
+            var clicked = EditorGUI.DropdownButton(field, new GUIContent(value, value), FocusType.Keyboard);
+            Gap();
+            return clicked;
         }
 
         /// <summary>점과 글자로 상태를 보인다. 기다리는 중이면 점 대신 도는 표시.</summary>

@@ -11,7 +11,7 @@ using UnityEngine;
 namespace TrueBase.Editor.MacBuild
 {
     /// <summary>
-    /// 맥에서 빌드 창 설정 탭의 「게임 빌드 설정」과 「Android 서명」. 게임 빌드 설정 값은 <c>ProjectSettings/TrueBaseMacBuild.json</c> 에 두고 커밋한다 —
+    /// Mac Build 창 설정 탭의 「게임 빌드 설정」과 「Android 서명」. 게임 빌드 설정 값은 <c>ProjectSettings/TrueBaseMacBuild.json</c> 에 두고 커밋한다 —
     /// 맥 빌드 명령이 빌드하는 커밋의 이 파일을 읽어, 빈 칸은 기본값(기본 빌드 함수·업로드 키에 등록한 Apple 팀)을 쓴다.
     /// Android 서명은 저장소에 둘 수 없어 맥에 보낸다(<c>~/.truebase/signing/&lt;저장소 이름&gt;.keystore·.json</c>).
     /// </summary>
@@ -98,7 +98,7 @@ namespace TrueBase.Editor.MacBuild
             }
             catch (Exception e)
             {
-                Debug.LogWarning($"[맥에서 빌드] {ConfigPath} 를 읽지 못했습니다: {e.Message}");
+                Debug.LogWarning($"[Mac Build] {ConfigPath} 를 읽지 못했습니다: {e.Message}");
             }
             return new Config();
         }

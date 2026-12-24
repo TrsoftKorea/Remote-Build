@@ -1,4 +1,4 @@
-# TrueBase Mac Build
+# Mac Build
 
 유니티 에디터의 메뉴 하나로 맥에 출시용 빌드를 맡기고 스토어에 올립니다. 깃허브에 올린 커밋 번호를 ssh로 맥에 보내면, 맥이 그 커밋을 받아 iOS·Android로 빌드하고 TestFlight·Google Play 내부 테스트에 올립니다.
 
@@ -7,12 +7,20 @@
 Package Manager의 **Add package from git URL**에 아래 주소를 넣습니다.
 
 ```text
-https://github.com/TrsoftKorea/TrueBase-MacBuild.git#v0.1.1
+https://github.com/TrsoftKorea/TrueBase-MacBuild.git
 ```
 
-메뉴는 **TrueSoft › 맥에서 빌드**입니다. 쓰는 법은 [맥에서 빌드 가이드](https://base.truesoft.kr/docs/guide/start/mac-build.html)를 참고하세요.
+새 버전을 받을 때는 Package Manager에서 **Mac Build**를 고르고 **Update**를 누릅니다. 주소 끝에 버전을 붙여 설치했으면 위 주소로 다시 추가합니다.
+
+빌드는 메뉴 **TrueSoft > Mac Build > 빌드**에서, 맥 연결과 키 등록은 **TrueSoft > Mac Build > 설정**에서 합니다. 쓰는 법은 [맥에서 빌드 가이드](https://base.truesoft.kr/docs/guide/start/mac-build.html)를 참고하세요.
 
 ## 업데이트 내역
+
+### 0.1.2
+
+- 빌드할 깃허브 브랜치를 창에서 고름. 고른 값은 프로젝트마다 따로 기억
+- 빌드한 브랜치와 커밋을 창에 표시
+- 메뉴를 `TrueSoft > Mac Build` 아래의 `빌드`와 `설정`으로 바꾸고 창·패키지 이름도 `Mac Build`로 맞춤
 
 ### 0.1.1
 
