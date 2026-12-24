@@ -8,7 +8,7 @@ using UnityEngine;
 namespace TrueBase.Editor.MacBuild
 {
     /// <summary>
-    /// 맥 빌드 명령(build.sh)이 게임마다 따로 정하지 않았을 때 부르는 기본 빌드 함수. 창 없이 돈다.
+    /// 원격 빌드 명령(build.sh)이 게임마다 따로 정하지 않았을 때 부르는 기본 빌드 함수. 창 없이 돈다.
     /// <code>
     /// Unity -batchmode -quit -projectPath &lt;게임&gt; -buildTarget iOS -executeMethod TrueBase.Editor.MacBuild.MacBuildEntry.Ios -output &lt;Xcode 폴더&gt;
     /// Unity -batchmode -quit -projectPath &lt;게임&gt; -buildTarget Android -executeMethod TrueBase.Editor.MacBuild.MacBuildEntry.Android
@@ -20,7 +20,7 @@ namespace TrueBase.Editor.MacBuild
     /// </summary>
     public static class MacBuildEntry
     {
-        private const string Tag = "[MacBuild]";
+        private const string Tag = "[Remote Build]";
 
         [Serializable]
         private class Signing

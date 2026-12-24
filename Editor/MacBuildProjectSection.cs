@@ -11,8 +11,8 @@ using UnityEngine;
 namespace TrueBase.Editor.MacBuild
 {
     /// <summary>
-    /// Mac Build 창 설정 탭의 「게임 빌드 설정」과 「Android 서명」. 게임 빌드 설정 값은 <c>ProjectSettings/TrueBaseMacBuild.json</c> 에 두고 커밋한다 —
-    /// 맥 빌드 명령이 빌드하는 커밋의 이 파일을 읽어, 빈 칸은 기본값(기본 빌드 함수·업로드 키에 등록한 Apple 팀)을 쓴다.
+    /// Remote Build 창 설정 탭의 「게임 빌드 설정」과 「Android 서명」. 게임 빌드 설정 값은 <c>ProjectSettings/TrueBaseMacBuild.json</c> 에 두고 커밋한다 —
+    /// 원격 빌드 명령이 빌드하는 커밋의 이 파일을 읽어, 빈 칸은 기본값(기본 빌드 함수·업로드 키에 등록한 Apple 팀)을 쓴다.
     /// Android 서명은 저장소에 둘 수 없어 맥에 보낸다(<c>~/.truebase/signing/&lt;저장소 이름&gt;.keystore·.json</c>).
     /// </summary>
     internal static class MacBuildProjectSection
@@ -81,7 +81,7 @@ namespace TrueBase.Editor.MacBuild
                 if (Valid(ios, MethodPattern) && Valid(android, MethodPattern) && Valid(team, TeamPattern))
                     Save(_config);
             }
-            MacBuildUi.Message("바꾼 값은 커밋해야 맥 빌드에 들어갑니다.");
+            MacBuildUi.Message("바꾼 값은 커밋해야 원격 빌드에 들어갑니다.");
         }
 
         private static void FieldHint(string value, Regex pattern, string hint, string error) =>
@@ -98,7 +98,7 @@ namespace TrueBase.Editor.MacBuild
             }
             catch (Exception e)
             {
-                Debug.LogWarning($"[Mac Build] {ConfigPath} 를 읽지 못했습니다: {e.Message}");
+                Debug.LogWarning($"[Remote Build] {ConfigPath} 를 읽지 못했습니다: {e.Message}");
             }
             return new Config();
         }
@@ -184,7 +184,7 @@ namespace TrueBase.Editor.MacBuild
             }
         }
 
-        // 맥 빌드 명령은 저장소 주소의 마지막 이름으로 게임 폴더·서명 파일을 찾는다.
+        // 원격 빌드 명령은 저장소 주소의 마지막 이름으로 게임 폴더·서명 파일을 찾는다.
         internal static async Task<string> GameNameAsync()
         {
             var root = Directory.GetParent(Application.dataPath)!.FullName;

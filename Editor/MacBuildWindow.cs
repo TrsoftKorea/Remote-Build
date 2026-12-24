@@ -9,8 +9,8 @@ using UnityEngine;
 namespace TrueBase.Editor.MacBuild
 {
     /// <summary>
-    /// <c>TrueSoft &gt; Mac Build</c> 의 「빌드」와 「설정」 — 깃허브에 올린 커밋 번호를 맥에 보내 맥이 빌드·업로드한다.
-    /// 맥 접속 값은 운영 콘솔에서 저절로 받는다. PC 마다 할 일은 맥 빌드 토큰 넣기와 「이 PC 등록」 한 번이다.
+    /// <c>TrueSoft &gt; Remote Build</c> 의 「빌드」와 「설정」 — 깃허브에 올린 커밋 번호를 맥에 보내 맥이 빌드·업로드한다.
+    /// 맥 접속 값은 운영 콘솔에서 저절로 받는다. PC 마다 할 일은 원격 빌드 토큰 넣기와 「이 PC 등록」 한 번이다.
     /// 빌드할 때마다 쓰는 것은 「빌드」, 처음 한 번 넣는 것은 「설정」 탭에 둔다.
     /// </summary>
     internal sealed class MacBuildWindow : EditorWindow
@@ -50,7 +50,7 @@ namespace TrueBase.Editor.MacBuild
         private MacBuildJob _logJob;
         private double _nextRepaint;
 
-        [MenuItem("TrueSoft/Mac Build/빌드", priority = 0)]
+        [MenuItem("TrueSoft/Remote Build/빌드", priority = 0)]
         public static void OpenBuild()
         {
             var window = Open();
@@ -61,12 +61,12 @@ namespace TrueBase.Editor.MacBuild
                 window.ShowMacSettings();
         }
 
-        [MenuItem("TrueSoft/Mac Build/설정", priority = 1)]
+        [MenuItem("TrueSoft/Remote Build/설정", priority = 1)]
         public static void OpenSettings() => Open()._tab = SettingsTab;
 
         private static MacBuildWindow Open()
         {
-            var window = GetWindow<MacBuildWindow>("Mac Build");
+            var window = GetWindow<MacBuildWindow>("Remote Build");
             window.minSize = new Vector2(420, 480);
             return window;
         }
@@ -221,10 +221,10 @@ namespace TrueBase.Editor.MacBuild
                 return;
 
             EditorGUI.BeginChangeCheck();
-            var token = EditorGUILayout.PasswordField("맥 빌드 토큰", MacBuildRemote.Token);
+            var token = EditorGUILayout.PasswordField("원격 빌드 토큰", MacBuildRemote.Token);
             if (EditorGUI.EndChangeCheck())
                 MacBuildRemote.Token = token;
-            EditorHint.Draw("운영 콘솔 설정 › 서비스 연결 › 맥 빌드에서 발급한 토큰");
+            EditorHint.Draw("운영 콘솔 설정 › 서비스 연결 › 원격 빌드에서 발급한 토큰");
             MacBuildUi.Gap();
 
             var key = MacBuildSettings.KeyFile;
@@ -238,7 +238,7 @@ namespace TrueBase.Editor.MacBuild
                 {
                     EditorGUILayout.LabelField("주소", MacBuildSettings.Host);
                     EditorGUILayout.LabelField("계정", MacBuildSettings.User);
-                    EditorGUILayout.LabelField("맥 빌드 명령", MacBuildSettings.RemoteCommand);
+                    EditorGUILayout.LabelField("원격 빌드 명령", MacBuildSettings.RemoteCommand);
                     MacBuildUi.Gap();
                 }
 
@@ -250,7 +250,7 @@ namespace TrueBase.Editor.MacBuild
                     _checkMessage = "SSH 키 파일을 바꿨습니다. 「다시 확인」을 누르세요.";
                 }
                 MacBuildUi.FieldNote(keyValid, "비우면 이 PC 의 기본 키. 다른 키를 쓸 때만 그 파일 경로",
-                    MacBuildRemote.LooksLikeToken(key) ? "맥 빌드 토큰입니다. 위의 맥 빌드 토큰 칸에 넣고 이 칸은 비우세요" : "이 경로에 파일이 없습니다");
+                    MacBuildRemote.LooksLikeToken(key) ? "원격 빌드 토큰입니다. 위의 원격 빌드 토큰 칸에 넣고 이 칸은 비우세요" : "이 경로에 파일이 없습니다");
             }
 
             if (!string.IsNullOrEmpty(_fetchError) && MacBuildRemote.HasToken)

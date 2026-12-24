@@ -14,7 +14,7 @@ namespace TrueBase.Editor.MacBuild
         Error,
     }
 
-    /// <summary>Mac Build 창의 공용 부품. 색·여백·글자 크기는 여기서만 정한다.</summary>
+    /// <summary>Remote Build 창의 공용 부품. 색·여백·글자 크기는 여기서만 정한다.</summary>
     internal static class MacBuildUi
     {
         public const float LabelWidth = 128;

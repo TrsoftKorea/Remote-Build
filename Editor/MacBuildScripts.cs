@@ -21,7 +21,7 @@ namespace TrueBase.Editor.MacBuild
     }
 
     /// <summary>
-    /// 맥 빌드 명령(<c>Editor/Mac~</c>)을 맥에 올려 둔다. 맥의 <c>VERSION</c> 이 이 패키지 것보다 낮거나 없으면
+    /// 원격 빌드 명령(<c>Editor/Mac~</c>)을 맥에 올려 둔다. 맥의 <c>VERSION</c> 이 이 패키지 것보다 낮거나 없으면
     /// 빌드 명령 폴더에 새로 쓴다 — 맥을 만지지 않고 새 맥을 준비하고 고친 명령을 퍼뜨리기 위해.
     /// 다른 빌드가 도는 중이면 그 빌드가 옛 명령과 새 명령을 섞어 쓰지 않게 다음으로 미룬다.
     /// 낮은 판 패키지가 높은 판을 덮지 않는다 — 명령은 옛 창이 넘기는 인자도 받게 유지한다.
@@ -31,7 +31,7 @@ namespace TrueBase.Editor.MacBuild
         private const string FolderInPackage = "Editor/Mac~";
         private const string BuildScript = "build.sh";
 
-        /// <summary>맥 빌드 명령 폴더. 콘솔에 적힌 빌드 명령이 <c>build.sh</c> 가 아니면 패키지가 관리하지 않는 명령이라 null.</summary>
+        /// <summary>원격 빌드 명령 폴더. 콘솔에 적힌 빌드 명령이 <c>build.sh</c> 가 아니면 패키지가 관리하지 않는 명령이라 null.</summary>
         public static string RemoteFolder
         {
             get
@@ -63,7 +63,7 @@ namespace TrueBase.Editor.MacBuild
                 var version = versionLines.FirstOrDefault()?.Trim() ?? "";
                 var hash = versionLines.Length > 1 ? versionLines[1].Trim() : "";
                 if (!int.TryParse(version, out _) || !hash.StartsWith("sha256:", StringComparison.Ordinal) || hash.Any(char.IsWhiteSpace))
-                    return (MacScriptsState.Failed, $"패키지의 맥 빌드 명령 판을 읽지 못했습니다: {version}");
+                    return (MacScriptsState.Failed, $"패키지의 원격 빌드 명령 판을 읽지 못했습니다: {version}");
                 var mayInstall = published || allowDevPackage;
 
                 var files = Directory.GetFiles(local).Select(Path.GetFileName).Where(n => n != "VERSION").OrderBy(n => n).ToArray();
@@ -117,20 +117,20 @@ namespace TrueBase.Editor.MacBuild
                         case "same":
                             return (MacScriptsState.Current, null);
                         case "dev":
-                            return (MacScriptsState.Current, $"개발 중인 패키지라 맥 빌드 명령은 바꾸지 않습니다(맥 판 {result[2]}, 패키지 판 {version}).");
+                            return (MacScriptsState.Current, $"개발 중인 패키지라 원격 빌드 명령은 바꾸지 않습니다(맥 판 {result[2]}, 패키지 판 {version}).");
                         case "busy":
-                            return (MacScriptsState.Busy, "다른 빌드가 도는 중이라 맥 빌드 명령은 다음에 새 판으로 바꿉니다.");
+                            return (MacScriptsState.Busy, "다른 빌드가 도는 중이라 원격 빌드 명령은 다음에 새 판으로 바꿉니다.");
                         case "installed":
                             return (MacScriptsState.Installed, result[2] == "0"
                                 ? $"맥에 빌드 명령을 설치했습니다(판 {result[3]})."
-                                : $"맥 빌드 명령을 새 판으로 바꿨습니다(판 {result[2]} → {result[3]}).");
+                                : $"원격 빌드 명령을 새 판으로 바꿨습니다(판 {result[2]} → {result[3]}).");
                     }
                 }
-                return (MacScriptsState.Failed, "맥 빌드 명령을 바꾸지 못했습니다. " + string.Join(" ", lines.Skip(Math.Max(0, lines.Count - 5))));
+                return (MacScriptsState.Failed, "원격 빌드 명령을 바꾸지 못했습니다. " + string.Join(" ", lines.Skip(Math.Max(0, lines.Count - 5))));
             }
             catch (Exception e) when (e is MacBuildException || e is IOException || e is InvalidOperationException)
             {
-                return (MacScriptsState.Failed, "맥 빌드 명령을 바꾸지 못했습니다. " + e.Message);
+                return (MacScriptsState.Failed, "원격 빌드 명령을 바꾸지 못했습니다. " + e.Message);
             }
         }
 
@@ -142,7 +142,7 @@ namespace TrueBase.Editor.MacBuild
             static async Task Run()
             {
                 var (state, message) = await EnsureAsync(allowDevPackage: true);
-                UnityEngine.Debug.Log($"[MacBuild] 맥 빌드 명령 {state}: {message}");
+                UnityEngine.Debug.Log($"[Remote Build] 원격 빌드 명령 {state}: {message}");
             }
         }
 
@@ -150,7 +150,7 @@ namespace TrueBase.Editor.MacBuild
         public static async Task<string> PrepareAsync()
         {
             var folder = RemoteFolder
-                         ?? throw new MacBuildException("운영 콘솔에 적힌 맥 빌드 명령이 패키지 명령(build.sh)이 아니라 맥에 등록할 수 없습니다.");
+                         ?? throw new MacBuildException("운영 콘솔에 적힌 원격 빌드 명령이 패키지 명령(build.sh)이 아니라 맥에 등록할 수 없습니다.");
             var (state, message) = await EnsureAsync();
             if (state == MacScriptsState.Failed)
                 throw new MacBuildException(message);
@@ -188,13 +188,13 @@ namespace TrueBase.Editor.MacBuild
                 var guid = AssetDatabase.FindAssets("MacBuildScripts t:MonoScript").FirstOrDefault();
                 var path = guid == null ? null : AssetDatabase.GUIDToAssetPath(guid);
                 if (string.IsNullOrEmpty(path))
-                    throw new MacBuildException("패키지 폴더를 찾지 못해 맥 빌드 명령을 올리지 못했습니다.");
+                    throw new MacBuildException("패키지 폴더를 찾지 못해 원격 빌드 명령을 올리지 못했습니다.");
                 root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, ".."));
             }
 
             var folder = Path.Combine(root, FolderInPackage);
             if (!File.Exists(Path.Combine(folder, "VERSION")))
-                throw new MacBuildException($"패키지에 맥 빌드 명령이 없습니다: {folder}");
+                throw new MacBuildException($"패키지에 원격 빌드 명령이 없습니다: {folder}");
             return (folder, published);
         }
     }

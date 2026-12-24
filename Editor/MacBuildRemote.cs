@@ -11,7 +11,7 @@ namespace TrueBase.Editor.MacBuild
 {
     /// <summary>
     /// 맥 접속 값을 운영 콘솔에서 받는다. 맥 하나를 모든 게임이 같이 써서 트루베이스 저장소에 한 벌만 있다.
-    /// 콘솔(프로젝트의 「설정 › 서비스 연결 › 맥 빌드」나 마스터의 「트루베이스 설정」)에서 발급한 맥 빌드 토큰을 보내면 저장소가 확인한 뒤 돌려준다.
+    /// 콘솔(프로젝트의 「설정 › 서비스 연결 › 원격 빌드」나 마스터의 「트루베이스 설정」)에서 발급한 원격 빌드 토큰을 보내면 저장소가 확인한 뒤 돌려준다.
     /// 토큰은 PC 마다 EditorPrefs 에 둔다 — 게임 저장소에 들어가면 안 된다.
     /// </summary>
     internal static class MacBuildRemote
@@ -35,14 +35,14 @@ namespace TrueBase.Editor.MacBuild
 
         public static bool HasToken => Token.Length > 0;
 
-        /// <summary>콘솔이 발급하는 맥 빌드 토큰의 꼴인지. 다른 칸에 잘못 붙여 넣은 것을 알린다.</summary>
+        /// <summary>콘솔이 발급하는 원격 빌드 토큰의 꼴인지. 다른 칸에 잘못 붙여 넣은 것을 알린다.</summary>
         public static bool LooksLikeToken(string value) => value.StartsWith("tbmac_", System.StringComparison.Ordinal);
 
         /// <summary>콘솔 값을 받아 이 PC 에 저장한다. 성공하면 null, 실패하면 창에 보일 까닭.</summary>
         public static async Task<string> RefreshAsync()
         {
             if (!HasToken)
-                return "맥 빌드 토큰을 넣으면 맥 연결 값을 저절로 받습니다.";
+                return "원격 빌드 토큰을 넣으면 맥 연결 값을 저절로 받습니다.";
 
             var body = JsonConvert.SerializeObject(new Dictionary<string, object> { ["action"] = Action });
             using var request = new UnityWebRequest(HubUrl, "POST")
@@ -75,7 +75,7 @@ namespace TrueBase.Editor.MacBuild
                     // 폐기된 토큰이면 받아 둔 사본도 버려 이 PC 의 빌드를 멈춘다. 통신 실패 때는 사본을 그대로 쓴다.
                     MacBuildSettings.Host = "";
                     MacBuildSettings.User = "";
-                    return "맥 빌드 토큰이 맞지 않거나 폐기됐습니다. 운영 콘솔 설정 › 서비스 연결 › 맥 빌드에서 새로 발급해 넣으세요.";
+                    return "원격 빌드 토큰이 맞지 않거나 폐기됐습니다. 운영 콘솔 설정 › 서비스 연결 › 원격 빌드에서 새로 발급해 넣으세요.";
                 }
                 var error = reply?.Value<string>("error");
                 return "운영 콘솔에서 맥 연결 값을 받지 못했습니다. " + (string.IsNullOrWhiteSpace(error) ? $"{request.error} (HTTP {request.responseCode})" : error);

@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace TrueBase.Editor.MacBuild
 {
-    /// <summary>맥 빌드 한 번에 고른 것.</summary>
+    /// <summary>원격 빌드 한 번에 고른 것.</summary>
     internal sealed class MacBuildOptions
     {
         public MacBuildPlatform Platform;
@@ -22,7 +22,7 @@ namespace TrueBase.Editor.MacBuild
     }
 
     /// <summary>
-    /// 맥 빌드 한 번: 깃허브에서 빌드할 커밋을 정함(<see cref="MacBuildSource"/>) → 맥 빌드 명령에 커밋 번호를 넘겨 빌드(·업로드).
+    /// 원격 빌드 한 번: 깃허브에서 빌드할 커밋을 정함(<see cref="MacBuildSource"/>) → 원격 빌드 명령에 커밋 번호를 넘겨 빌드(·업로드).
     /// 에디터를 막지 않도록 비동기로 돌고, 도는 동안 스크립트 다시 불러오기를 잠근다 —
     /// 풀리면 이 상태가 사라져 띄운 ssh 가 주인 없이 남는다.
     /// </summary>
@@ -70,7 +70,7 @@ namespace TrueBase.Editor.MacBuild
             get { lock (_gate) return _stage; }
         }
 
-        /// <summary>맥 빌드 명령이 알린 결과 파일 줄(「IPA: …」·「파일: …」).</summary>
+        /// <summary>원격 빌드 명령이 알린 결과 파일 줄(「IPA: …」·「파일: …」).</summary>
         public string Result
         {
             get { lock (_gate) return _result; }
@@ -107,7 +107,7 @@ namespace TrueBase.Editor.MacBuild
                 OpenLog();
                 EditorApplication.LockReloadAssemblies();
                 reloadLocked = true;
-                _progressId = Progress.Start("Mac Build", null, Progress.Options.Indefinite);
+                _progressId = Progress.Start("Remote Build", null, Progress.Options.Indefinite);
                 Progress.RegisterCancelCallback(_progressId, () =>
                 {
                     Cancel();
@@ -124,7 +124,7 @@ namespace TrueBase.Editor.MacBuild
                 lock (_gate)
                     _source = source;
 
-                SetStage("맥 빌드 명령 확인");
+                SetStage("원격 빌드 명령 확인");
                 var (scripts, scriptsMessage) = await MacBuildScripts.EnsureAsync();
                 if (scriptsMessage != null)
                     Log((scripts == MacScriptsState.Failed ? "주의: " : "") + scriptsMessage);
@@ -165,9 +165,9 @@ namespace TrueBase.Editor.MacBuild
                 Bump();
 
                 if (Succeeded)
-                    Debug.Log("[Mac Build] 끝났습니다. " + Result + " 로그: " + LogPath);
+                    Debug.Log("[Remote Build] 끝났습니다. " + Result + " 로그: " + LogPath);
                 else
-                    Debug.LogWarning("[Mac Build] " + Error + " 로그: " + LogPath);
+                    Debug.LogWarning("[Remote Build] " + Error + " 로그: " + LogPath);
             }
         }
 
@@ -193,7 +193,7 @@ namespace TrueBase.Editor.MacBuild
             var command = $"p={PidFile}; echo $$ > \"$p\"; zsh -l {MacBuildShell.RemotePath(MacBuildSettings.RemoteCommand)}{args}; c=$?; rm -f \"$p\"; exit $c";
             Log("맥 명령: " + command);
 
-            // 취소해도 이 연결은 먼저 끊지 않는다. 끊으면 맥 빌드 명령이 「취소됨」을 찍다가 SIGPIPE 로 죽어 정리(잠금 풀기)를 못 한다.
+            // 취소해도 이 연결은 먼저 끊지 않는다. 끊으면 원격 빌드 명령이 「취소됨」을 찍다가 SIGPIPE 로 죽어 정리(잠금 풀기)를 못 한다.
             // 맥에 멈추라고 따로 보내고, 맥 명령이 정리를 끝내 연결이 닫히기를 기다린다.
             var stop = Task.CompletedTask;
             int code;
@@ -208,16 +208,16 @@ namespace TrueBase.Editor.MacBuild
             }
 
             if (code == ExitCanceled)
-                throw new MacBuildException("맥 빌드가 취소됐습니다.");
+                throw new MacBuildException("원격 빌드가 취소됐습니다.");
             if (code == ExitBadInput)
-                throw new MacBuildException("맥 빌드 명령이 시작하지 못했습니다(끝 코드 2). 인자나 맥의 키·서명 파일을 로그에서 확인하세요.");
+                throw new MacBuildException("원격 빌드 명령이 시작하지 못했습니다(끝 코드 2). 인자나 맥의 키·서명 파일을 로그에서 확인하세요.");
             if (code == MacBuildShell.SshConnectFailed)
                 throw new MacBuildException("맥에 접속하지 못했습니다. 설정의 「맥 연결」에서 「다시 확인」을 눌러 보세요.");
             if (code != 0)
-                throw new MacBuildException($"맥 빌드가 실패했습니다(끝 코드 {code}). 로그를 보세요.");
+                throw new MacBuildException($"원격 빌드가 실패했습니다(끝 코드 {code}). 로그를 보세요.");
         }
 
-        // 맥 빌드 명령은 단계마다 「== 」로 시작하는 줄을 찍는다. 그 줄을 진행 표시로, 결과 파일 줄은 결과로 쓴다.
+        // 원격 빌드 명령은 단계마다 「== 」로 시작하는 줄을 찍는다. 그 줄을 진행 표시로, 결과 파일 줄은 결과로 쓴다.
         private void OnRemoteLine(string line)
         {
             Log("맥: " + line);
@@ -234,23 +234,23 @@ namespace TrueBase.Editor.MacBuild
             Bump();
         }
 
-        // 맥 빌드 명령은 TERM 을 받으면 유니티·xcodebuild 를 끄고 잠금을 푼다. 그 정리가 끝나도록 기다린 뒤 남은 것만 강제로 끈다.
+        // 원격 빌드 명령은 TERM 을 받으면 유니티·xcodebuild 를 끄고 잠금을 푼다. 그 정리가 끝나도록 기다린 뒤 남은 것만 강제로 끈다.
         private async Task StopRemoteAsync()
         {
             try
             {
-                SetStage("맥 빌드 멈추는 중");
-                // 접속하자마자 취소하면 번호 파일이 아직 없다. 그냥 지나가면 맥 빌드가 끝까지 돌아 올라가므로 잠깐 기다린다.
+                SetStage("원격 빌드 멈추는 중");
+                // 접속하자마자 취소하면 번호 파일이 아직 없다. 그냥 지나가면 원격 빌드가 끝까지 돌아 올라가므로 잠깐 기다린다.
                 var command = $"f={PidFile}; i=0; while [ ! -s \"$f\" ] && [ $i -lt 15 ]; do sleep 1; i=$((i+1)); done; p=$(cat \"$f\" 2>/dev/null); rm -f \"$f\"; " +
                               "if [ -n \"$p\" ]; then kill -TERM -- -$p 2>/dev/null; " +
                               "i=0; while pgrep -g $p >/dev/null 2>&1 && [ $i -lt 60 ]; do sleep 1; i=$((i+1)); done; " +
                               "kill -KILL -- -$p 2>/dev/null; fi; true";
                 await MacBuildShell.RunAsync(MacBuildShell.Ssh, MacBuildShell.SshArguments(command), line => Log("맥: " + line), CancellationToken.None);
-                Log("맥 빌드를 멈췄습니다.");
+                Log("원격 빌드를 멈췄습니다.");
             }
             catch (Exception e)
             {
-                Log("맥 빌드를 멈추지 못했습니다. " + e.Message);
+                Log("원격 빌드를 멈추지 못했습니다. " + e.Message);
             }
         }
 
