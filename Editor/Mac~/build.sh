@@ -138,7 +138,7 @@ unity() { # method extra-args... ; log to $LOG/unity.log
     (( rc == 2 )) && { echo "== 서명 파일 없음${SIGNING:+: $SIGNING}"; exit 2; }
     echo "== 유니티 실패 (코드 $rc)"; exit 1
   fi
-  grep -E "\[(CloneBuild|MacBuild)\] 끝" "$LOG/unity.log" | tail -1 || true
+  grep -E "\[(CloneBuild|MacBuild|Remote Build)\] 끝" "$LOG/unity.log" | tail -1 || true
 }
 
 if [[ "$PLATFORM" == ios ]]; then

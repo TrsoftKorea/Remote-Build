@@ -16,6 +16,10 @@ https://github.com/TrsoftKorea/TrueBase-MacBuild.git
 
 ## 업데이트 내역
 
+### 0.1.4
+
+- 빌드가 끝난 뒤 창의 로그에 결과·크기·걸린 시간 줄이 빠지던 문제 수정
+
 ### 0.1.3
 
 - 이름을 「원격 빌드」로 바꿈. 메뉴는 `TrueSoft > Remote Build`, 창과 패키지 이름은 `Remote Build`
