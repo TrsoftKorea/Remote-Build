@@ -1,6 +1,6 @@
 {
   "name": "com.truesoft.macbuild",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "displayName": "Remote Build",
   "description": "Build and upload a Unity game on a Mac over ssh from the editor. Sends the pushed commit to the Mac, which builds iOS or Android and uploads to TestFlight or Google Play.",
   "unity": "2022.3",

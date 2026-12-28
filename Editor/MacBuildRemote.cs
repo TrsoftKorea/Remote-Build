@@ -11,7 +11,7 @@ namespace TrueBase.Editor.MacBuild
 {
     /// <summary>
     /// 맥 접속 값을 운영 콘솔에서 받는다. 맥 하나를 모든 게임이 같이 써서 트루베이스 저장소에 한 벌만 있다.
-    /// 콘솔(프로젝트의 「설정 › 서비스 연결 › 원격 빌드」나 마스터의 「트루베이스 설정」)에서 발급한 원격 빌드 토큰을 보내면 저장소가 확인한 뒤 돌려준다.
+    /// 콘솔(프로젝트의 「설정 › 서비스 연결 › 원격 빌드」나 「트루베이스 설정」)에서 발급한 원격 빌드 토큰을 보내면 저장소가 확인한 뒤 돌려준다.
     /// 토큰은 PC 마다 EditorPrefs 에 둔다 — 게임 저장소에 들어가면 안 된다.
     /// </summary>
     internal static class MacBuildRemote
@@ -82,7 +82,7 @@ namespace TrueBase.Editor.MacBuild
             }
 
             if (!(reply["data"] is JObject data))
-                return "운영 콘솔에 맥 연결 값이 없습니다. 마스터가 「트루베이스 설정」에서 넣으세요.";
+                return "운영 콘솔에 맥 연결 값이 없습니다. 소유자나 관리자가 「트루베이스 설정」에서 넣어야 합니다.";
 
             var host = data.Value<string>("host") ?? "";
             var user = data.Value<string>("user") ?? "";
