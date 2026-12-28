@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Threading;
 using UnityEditor;
@@ -11,7 +10,7 @@ namespace TrueBase.Editor.MacBuild
     /// <summary>
     /// <c>TrueSoft &gt; Remote Build</c> 의 「빌드」와 「설정」 — 깃허브에 올린 커밋 번호를 맥에 보내 맥이 빌드·업로드한다.
     /// 맥 접속 값은 운영 콘솔에서 저절로 받는다. PC 마다 할 일은 원격 빌드 토큰 넣기와 「이 PC 등록」 한 번이다.
-    /// 빌드할 때마다 쓰는 것은 「빌드」, 처음 한 번 넣는 것은 「설정」 탭에 둔다.
+    /// 빌드할 때마다 쓰는 것은 「빌드」, 처음 한 번 넣는 것은 「설정」 탭에 둔다. 저절로 알 수 있는 값은 묻지 않는다.
     /// </summary>
     internal sealed class MacBuildWindow : EditorWindow
     {
@@ -28,7 +27,6 @@ namespace TrueBase.Editor.MacBuild
 
         [SerializeField] private int _tab;
         [SerializeField] private bool _showMac;
-        [SerializeField] private bool _showMacDetail;
         // 다시 컴파일해도 확인 결과를 지킨다. 확인 중 표시는 컴파일로 확인이 끊기면 남지 않아야 한다.
         [SerializeField] private string _fetchError;
         [SerializeField] private string _checkMessage;
@@ -73,6 +71,7 @@ namespace TrueBase.Editor.MacBuild
 
         private void OnEnable()
         {
+            MacBuildSettings.ForgetMisplacedToken();
             if (!MacBuildSettings.IsConfigured)
                 ShowMacSettings();
             CheckIfStale();
@@ -170,9 +169,13 @@ namespace TrueBase.Editor.MacBuild
                     MacBuildUi.Gap();
                 }
                 using (new EditorGUI.DisabledScope(running))
-                using (MacBuildUi.Card())
-                    DrawMac();
-                MacBuildProjectSection.Draw(running);
+                {
+                    using (MacBuildUi.Card())
+                        DrawMac();
+                    MacBuildKeysSection.Draw(_checkOk && !_checking);
+                    using (MacBuildUi.Card())
+                        MacBuildProjectSection.Draw();
+                }
             }
             EditorGUILayout.EndScrollView();
         }
@@ -225,33 +228,6 @@ namespace TrueBase.Editor.MacBuild
             if (EditorGUI.EndChangeCheck())
                 MacBuildRemote.Token = token;
             EditorHint.Draw("운영 콘솔 설정 › 서비스 연결 › 원격 빌드에서 발급한 토큰");
-            MacBuildUi.Gap();
-
-            var key = MacBuildSettings.KeyFile;
-            var keyValid = key.Length == 0 || File.Exists(key);
-            // 틀린 값은 접힌 채로 숨지 않게 한다.
-            _showMacDetail = EditorGUILayout.Foldout(_showMacDetail || !keyValid, "자세히", true);
-            if (_showMacDetail)
-            {
-                MacBuildUi.Gap();
-                if (MacBuildSettings.IsConfigured)
-                {
-                    EditorGUILayout.LabelField("주소", MacBuildSettings.Host);
-                    EditorGUILayout.LabelField("계정", MacBuildSettings.User);
-                    EditorGUILayout.LabelField("원격 빌드 명령", MacBuildSettings.RemoteCommand);
-                    MacBuildUi.Gap();
-                }
-
-                MacBuildUi.FileField("SSH 키 파일", ref key, "");
-                if (key != MacBuildSettings.KeyFile)
-                {
-                    MacBuildSettings.KeyFile = key;
-                    _checkOk = false;
-                    _checkMessage = "SSH 키 파일을 바꿨습니다. 「다시 확인」을 누르세요.";
-                }
-                MacBuildUi.FieldNote(keyValid, "비우면 이 PC 의 기본 키. 다른 키를 쓸 때만 그 파일 경로",
-                    MacBuildRemote.LooksLikeToken(key) ? "원격 빌드 토큰입니다. 위의 원격 빌드 토큰 칸에 넣고 이 칸은 비우세요" : "이 경로에 파일이 없습니다");
-            }
 
             if (!string.IsNullOrEmpty(_fetchError) && MacBuildRemote.HasToken)
                 MacBuildUi.Message(MacBuildSettings.IsConfigured ? _fetchError + "\n지난번에 받은 값을 씁니다." : _fetchError, MacBuildTone.Warning);
@@ -283,6 +259,7 @@ namespace TrueBase.Editor.MacBuild
             _checkedAt = EditorApplication.timeSinceStartup;
             _checkOk = false;
             _checkMessage = null;
+            MacBuildKeysSection.Reload();
             var firstTime = !MacBuildSettings.IsConfigured;
             try
             {
@@ -368,31 +345,43 @@ namespace TrueBase.Editor.MacBuild
             }
         }
 
-        private string CurrentCommitName => string.IsNullOrEmpty(_currentBranch) ? "현재 커밋" : $"현재 커밋 ({_currentBranch})";
+        /// <summary>빌드할 브랜치. 고른 것이 없으면 이 PC 에서 작업 중인 브랜치를 따라간다.</summary>
+        private string BranchName => MacBuildSettings.Branch.Length > 0 ? MacBuildSettings.Branch : _currentBranch;
+
+        private string BranchText(string name) => name == _currentBranch ? name + " (작업 중)" : name;
 
         private void DrawBranch()
         {
-            var branch = MacBuildSettings.Branch;
-            if (MacBuildUi.Dropdown("브랜치", branch.Length == 0 ? CurrentCommitName : branch, out var field))
+            var branch = BranchName;
+            using (new EditorGUILayout.HorizontalScope())
             {
-                var menu = new GenericMenu();
-                menu.AddItem(new GUIContent(MenuText(CurrentCommitName)), branch.Length == 0, () => MacBuildSettings.Branch = "");
-                menu.AddSeparator("");
-                foreach (var name in _branches)
-                    menu.AddItem(new GUIContent(MenuText(name)), name == branch, () => MacBuildSettings.Branch = name);
-                if (_branches.Count > 0)
-                    menu.AddSeparator("");
-                if (_loadingBranches)
-                    menu.AddDisabledItem(new GUIContent("목록 받는 중"));
-                else
-                    menu.AddItem(new GUIContent("목록 새로 받기"), false, LoadBranches);
-                menu.DropDown(field);
+                if (MacBuildUi.Dropdown("브랜치", branch.Length == 0 ? "고르세요" : BranchText(branch), out var field))
+                {
+                    var menu = new GenericMenu();
+                    // 작업 중인 브랜치를 고르면 이름을 못박지 않는다 — 다른 브랜치로 옮겨 가면 함께 따라간다.
+                    if (_branches.Contains(_currentBranch))
+                    {
+                        menu.AddItem(new GUIContent(MenuText(BranchText(_currentBranch))), branch == _currentBranch, () => MacBuildSettings.Branch = "");
+                        menu.AddSeparator("");
+                    }
+                    foreach (var name in _branches.Where(b => b != _currentBranch))
+                        menu.AddItem(new GUIContent(MenuText(name)), name == branch, () => MacBuildSettings.Branch = name);
+                    if (_branches.Count == 0)
+                        menu.AddDisabledItem(new GUIContent(_loadingBranches ? "목록 받는 중" : "받은 목록 없음"));
+                    menu.DropDown(field);
+                }
+                if (MacBuildUi.Button(_loadingBranches ? "받는 중…" : "새로고침", !_loadingBranches))
+                {
+                    ReadCurrentBranch();
+                    LoadBranches();
+                }
             }
+            MacBuildUi.Gap();
 
             if (!string.IsNullOrEmpty(_branchError))
                 MacBuildUi.Message(_branchError, MacBuildTone.Error);
             else if (branch.Length > 0 && _branches.Count > 0 && !_branches.Contains(branch))
-                MacBuildUi.Message("깃허브에 없는 브랜치입니다. 다시 고르세요.", MacBuildTone.Error);
+                MacBuildUi.Message(branch == _currentBranch ? MacBuildSource.NotPushedText(branch) : "깃허브에 없는 브랜치입니다. 다시 고르세요.", MacBuildTone.Error);
             else
                 return;
             MacBuildUi.Gap();
@@ -408,52 +397,60 @@ namespace TrueBase.Editor.MacBuild
             if (platform != MacBuildSettings.Platform)
                 MacBuildSettings.Platform = platform;
 
-            var target = "TestFlight";
-            if (platform == MacBuildPlatform.Android)
+            var android = platform == MacBuildPlatform.Android;
+            if (android)
             {
                 var store = (MacBuildStore)MacBuildUi.Choice("스토어", (int)MacBuildSettings.Store, StoreNames);
                 if (store != MacBuildSettings.Store)
                     MacBuildSettings.Store = store;
+            }
+
+            if (Uploadable)
+            {
+                var rect = EditorGUI.PrefixLabel(EditorGUILayout.GetControlRect(), new GUIContent("업로드"));
+                var upload = EditorGUI.ToggleLeft(rect, android ? "구글 플레이 내부 테스트" : "TestFlight", MacBuildSettings.Upload);
+                if (upload != MacBuildSettings.Upload)
+                    MacBuildSettings.Upload = upload;
+            }
+
+            // 구글 플레이에 올리는 것은 aab 뿐이라 올릴 때는 묻지 않는다.
+            if (android && !Uploading)
+            {
+                MacBuildUi.Gap();
                 var format = (MacBuildFormat)MacBuildUi.Choice("파일 형식", (int)MacBuildSettings.Format, FormatNames);
                 if (format != MacBuildSettings.Format)
                     MacBuildSettings.Format = format;
-                target = "구글 플레이 내부 테스트";
             }
-
-            if (!Uploadable)
-            {
-                EditorGUILayout.LabelField("업로드", "파일만 만듭니다");
-                return;
-            }
-            var rect = EditorGUI.PrefixLabel(EditorGUILayout.GetControlRect(), new GUIContent("업로드"));
-            var upload = EditorGUI.ToggleLeft(rect, target, MacBuildSettings.Upload);
-            if (upload != MacBuildSettings.Upload)
-                MacBuildSettings.Upload = upload;
         }
 
-        // 맥 명령이 올릴 수 있는 것은 TestFlight 와 구글 플레이 aab 뿐이다.
+        // 맥 명령이 올릴 수 있는 것은 TestFlight 와 구글 플레이뿐이다.
         private static bool Uploadable =>
-            MacBuildSettings.Platform == MacBuildPlatform.Ios ||
-            (MacBuildSettings.Store == MacBuildStore.Google && MacBuildSettings.Format == MacBuildFormat.Aab);
+            MacBuildSettings.Platform == MacBuildPlatform.Ios || MacBuildSettings.Store == MacBuildStore.Google;
+
+        private static bool Uploading => Uploadable && MacBuildSettings.Upload;
 
         private void DrawStart()
         {
             // 확인 중에 시작하면 빌드가 도는 사이 맥 주소가 바뀔 수 있다.
-            if (!MacBuildUi.PrimaryButton("빌드 시작", !_checking && MacBuildSettings.IsConfigured))
+            if (!MacBuildUi.PrimaryButton("빌드 시작", !_checking && MacBuildSettings.IsConfigured && BranchName.Length > 0))
                 return;
 
             var options = new MacBuildOptions
             {
                 Platform = MacBuildSettings.Platform,
                 Store = MacBuildSettings.Store,
-                Format = MacBuildSettings.Format,
-                Upload = Uploadable && MacBuildSettings.Upload,
-                Branch = MacBuildSettings.Branch,
+                Format = Uploading ? MacBuildFormat.Aab : MacBuildSettings.Format,
+                Upload = Uploading,
+                Branch = BranchName,
+                ConfirmUnpushed = ConfirmUnpushed,
             };
             if (MacBuildJob.Start(options))
                 _follow = true;
             GUIUtility.ExitGUI();
         }
+
+        private static bool ConfirmUnpushed(int count) => EditorUtility.DisplayDialog(
+            "올리지 않은 커밋", $"깃허브에 올리지 않은 커밋 {count}개는 이 빌드에 들어가지 않습니다. 그대로 빌드할까요?", "빌드", "취소");
 
         private static void DrawRunning(MacBuildJob job)
         {

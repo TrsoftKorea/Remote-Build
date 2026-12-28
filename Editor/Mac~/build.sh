@@ -18,6 +18,8 @@
 #        for Android), TEAM (Apple team). Defaults: the package's TrueBase.Editor.MacBuild.MacBuildEntry.* and
 #        SIGNING=~/.truebase/signing/<game>.json {"keystorePass","aliasPass","keystorePath"(optional)}, passed as -signing.
 #        The game repo's ProjectSettings/TrueBaseMacBuild.json {iosMethod, androidMethod, appleTeam} wins over build.conf.
+#        No TEAM -> ios_build.sh finds it (upload key, Player Settings, signing certificate).
+# A branch without the Remote Build package gets it added to this checkout only, when the default build method is used.
 # Output: ~/Project/BuildOut/<bundle>/ (ipa) or ~/Project/BuildOut/games/<name>/android/<store>/ (aab|apk); logs ~/Project/BuildLogs/.
 # Last lines: "== IPA: <path> ..." or "== 파일: <path> ...", then "== 완료" on success.
 # Exit: 0 ok, 1 failed, 2 bad args / missing key or signing file, 130 cancelled.
@@ -73,23 +75,37 @@ if git show "$SHA:.gitattributes" 2>/dev/null | grep -q "filter=lfs" && ! git lf
 fi
 git checkout -q -f --detach "$SHA"; git reset -q --hard "$SHA"; git clean -q -ffd
 echo "== 커밋 $(git log -1 --format='%h %s' | cut -c1-80)"
-# Per-game settings committed in the game repo (Remote Build › 게임 빌드 설정) win over build.conf.
+# Per-game settings committed in the game repo (Remote Build › 게임 전용 빌드 함수) win over build.conf.
 GCFG=ProjectSettings/TrueBaseMacBuild.json
 if [[ -f "$GCFG" ]]; then
   CFG=$(/usr/bin/python3 -I -c 'import json,sys
 d=json.load(open(sys.argv[1],encoding="utf-8-sig"))
 for k in ("iosMethod","androidMethod","appleTeam"): print(k, str(d.get(k) or "").strip())' "$GCFG") \
-    || { echo "== 게임 빌드 설정을 읽지 못함: $GCFG" >&2; exit 2; }
+    || { echo "== 게임 전용 빌드 함수를 읽지 못함: $GCFG" >&2; exit 2; }
   while read -r K V; do
     [[ -z "$V" ]] && continue
     case $K in
       iosMethod|androidMethod) [[ "$V" =~ '^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$' ]] \
-        || { echo "== 게임 빌드 설정의 빌드 함수 이름이 틀림: $V" >&2; exit 2; } ;;
-      appleTeam) [[ "$V" =~ '^[A-Z0-9]{10}$' ]] || { echo "== 게임 빌드 설정의 Apple 팀 ID 가 틀림: $V" >&2; exit 2; } ;;
+        || { echo "== 게임 전용 빌드 함수의 이름이 틀림: $V" >&2; exit 2; } ;;
+      appleTeam) [[ "$V" =~ '^[A-Z0-9]{10}$' ]] || { echo "== $GCFG 의 Apple 팀 ID 가 틀림: $V" >&2; exit 2; } ;;
     esac
     case $K in iosMethod) IOS_METHOD=$V;; androidMethod) ANDROID_METHOD=$V;; appleTeam) TEAM=$V;; esac
   done <<< "$CFG"
-  echo "== 게임 빌드 설정: iOS $IOS_METHOD · Android $ANDROID_METHOD${TEAM:+ · 팀 $TEAM}"
+  echo "== 게임 전용 빌드 함수: iOS $IOS_METHOD · Android $ANDROID_METHOD${TEAM:+ · 팀 $TEAM}"
+fi
+# The default build method lives in the Remote Build package. A branch cut before the package was added has none:
+# add it to the manifest here. The checkout is reset for every build, so the branch itself is not touched.
+[[ "$PLATFORM" == ios ]] && METHOD=$IOS_METHOD || METHOD=$ANDROID_METHOD
+MANIFEST=Packages/manifest.json; MB=com.truesoft.macbuild
+if [[ "$METHOD" == TrueBase.Editor.MacBuild.MacBuildEntry.* && -f "$MANIFEST" && ! -d "Packages/$MB" ]] \
+   && ! grep -q "\"$MB\"" "$MANIFEST" && ! git grep -q "class MacBuildEntry" -- 'Assets/*.cs' 'Packages/*.cs'; then
+  /usr/bin/python3 -I -c 'import json,sys
+p,n,u=sys.argv[1:]
+d=json.load(open(p,encoding="utf-8-sig"))
+d.setdefault("dependencies",{})[n]=u
+json.dump(d,open(p,"w",encoding="utf-8"),indent=2,ensure_ascii=False)' "$MANIFEST" "$MB" https://github.com/TrsoftKorea/TrueBase-MacBuild.git \
+    || { echo "== 패키지 목록을 읽지 못함: $MANIFEST" >&2; exit 2; }
+  echo "== 이 브랜치에 Remote Build 패키지가 없어 이번 빌드에만 넣음"
 fi
 build_lock_label "$GAME $PLATFORM ${SHA:0:8}"
 

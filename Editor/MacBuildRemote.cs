@@ -35,9 +35,6 @@ namespace TrueBase.Editor.MacBuild
 
         public static bool HasToken => Token.Length > 0;
 
-        /// <summary>콘솔이 발급하는 원격 빌드 토큰의 꼴인지. 다른 칸에 잘못 붙여 넣은 것을 알린다.</summary>
-        public static bool LooksLikeToken(string value) => value.StartsWith("tbmac_", System.StringComparison.Ordinal);
-
         /// <summary>콘솔 값을 받아 이 PC 에 저장한다. 성공하면 null, 실패하면 창에 보일 까닭.</summary>
         public static async Task<string> RefreshAsync()
         {

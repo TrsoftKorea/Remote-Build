@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace TrueBase.Editor.MacBuild
 {
     /// <summary>
-    /// 맥에 맡길 커밋을 정한다. 브랜치를 고르면 깃허브(origin)에 올라간 그 브랜치의 최신 커밋, 고르지 않으면 이 PC 의 현재 커밋.
+    /// 맥에 맡길 커밋을 정한다 — 깃허브(origin)에 올라간 브랜치의 최신 커밋.
     /// 이 PC 의 작업 폴더와 브랜치는 바꾸지 않는다.
     /// </summary>
     internal sealed class MacBuildSource
@@ -19,6 +19,9 @@ namespace TrueBase.Editor.MacBuild
         /// <summary>창에 보일 한 줄 — 브랜치, 커밋 번호, 제목.</summary>
         public string Label { get; private set; }
 
+        /// <summary>작업 중인 브랜치에서 깃허브에 올리지 않은 커밋 수. 다른 브랜치를 빌드하면 0.</summary>
+        public int Unpushed { get; private set; }
+
         /// <summary>빌드에 안 들어가는 이 PC 의 변경. 없으면 null.</summary>
         public string Excluded { get; private set; }
 
@@ -26,7 +29,7 @@ namespace TrueBase.Editor.MacBuild
         {
         }
 
-        /// <param name="branch">깃허브의 브랜치. 비우면 현재 커밋.</param>
+        /// <param name="branch">깃허브의 브랜치. 비우면 이 PC 에서 작업 중인 브랜치.</param>
         public static async Task<MacBuildSource> ResolveAsync(string root, string branch, Action<string> log, CancellationToken token)
         {
             var (code, changed) = await GitAsync(root, token, "status", "--porcelain", "--untracked-files=no");
@@ -34,49 +37,39 @@ namespace TrueBase.Editor.MacBuild
                 throw new MacBuildException("이 프로젝트에서 깃을 읽지 못했습니다. " + string.Join(" ", changed.Take(3)));
 
             var current = await CurrentBranchAsync(root, token);
-            string commit;
-            var unpushed = 0;
             if (string.IsNullOrEmpty(branch))
+                branch = current;
+            if (branch.Length == 0)
+                throw new MacBuildException("이 PC 에서 작업 중인 브랜치가 없습니다. 빌드할 브랜치를 고르세요.");
+
+            // 이 PC 에 남은 옛 기록이 아니라 깃허브의 지금 것으로 빌드한다. 지워졌거나 아직 올리지 않은 브랜치면 여기서 멈춘다.
+            if (!(await RemoteBranchesAsync(root, token)).Contains(branch))
+                throw new MacBuildException(branch == current ? NotPushedText(branch) : $"깃허브에 「{branch}」 브랜치가 없습니다. 브랜치를 다시 고르세요.");
+            List<string> lines;
+            (code, lines) = await GitAsync(root, token, "fetch", "--quiet", "origin", $"+refs/heads/{branch}:refs/remotes/origin/{branch}");
+            if (code != 0)
+                throw new MacBuildException("깃허브에서 최신 상태를 받지 못했습니다. " + string.Join(" ", lines.Take(3)));
+            var commit = await CommitAsync(root, $"refs/remotes/origin/{branch}", token);
+            var unpushed = 0;
+            if (branch == current)
             {
-                List<string> lines;
-                (code, lines) = await GitAsync(root, token, "fetch", "--quiet", "origin");
-                if (code != 0)
-                    throw new MacBuildException("깃허브에서 최신 상태를 받지 못했습니다. " + string.Join(" ", lines.Take(3)));
-                commit = await CommitAsync(root, "HEAD", token);
-                (code, lines) = await GitAsync(root, token, "branch", "-r", "--contains", "HEAD");
-                if (code != 0 || lines.All(string.IsNullOrWhiteSpace))
-                    throw new MacBuildException("깃허브에 올리지 않은 커밋이 있습니다. 올린 뒤 누르세요.");
+                (code, lines) = await GitAsync(root, token, "rev-list", "--count", commit + "..HEAD");
+                if (code == 0)
+                    int.TryParse(lines.FirstOrDefault(), out unpushed);
             }
             else
             {
-                // 이 PC 에 남은 옛 기록이 아니라 깃허브의 지금 것으로 빌드한다. 지워진 브랜치면 여기서 멈춘다.
-                if (!(await RemoteBranchesAsync(root, token)).Contains(branch))
-                    throw new MacBuildException($"깃허브에 「{branch}」 브랜치가 없습니다. 브랜치를 다시 고르세요.");
-                List<string> lines;
-                (code, lines) = await GitAsync(root, token, "fetch", "--quiet", "origin", $"+refs/heads/{branch}:refs/remotes/origin/{branch}");
-                if (code != 0)
-                    throw new MacBuildException("깃허브에서 최신 상태를 받지 못했습니다. " + string.Join(" ", lines.Take(3)));
-                commit = await CommitAsync(root, $"refs/remotes/origin/{branch}", token);
-                if (branch == current)
-                {
-                    (code, lines) = await GitAsync(root, token, "rev-list", "--count", commit + "..HEAD");
-                    if (code == 0)
-                        int.TryParse(lines.FirstOrDefault(), out unpushed);
-                }
-                else
-                {
-                    // 다른 브랜치를 빌드하면 여기서 고치던 것은 상관이 없다.
-                    changed.Clear();
-                }
+                // 다른 브랜치를 빌드하면 여기서 고치던 것은 상관이 없다.
+                changed.Clear();
             }
 
             var (_, title) = await GitAsync(root, token, "log", "-1", "--format=%h %s", commit);
-            var name = string.IsNullOrEmpty(branch) ? current : branch;
             var source = new MacBuildSource
             {
                 Commit = commit,
-                Label = (string.IsNullOrEmpty(name) ? "" : name + ": ") + (title.FirstOrDefault() ?? commit),
+                Label = branch + ": " + (title.FirstOrDefault() ?? commit),
                 Repo = await RepoAsync(root, token),
+                Unpushed = unpushed,
                 Excluded = ExcludedText(changed.Count, unpushed),
             };
             log("커밋: " + source.Label);
@@ -90,6 +83,9 @@ namespace TrueBase.Editor.MacBuild
                 log($"  외 {changed.Count - 10}개");
             return source;
         }
+
+        /// <summary>작업 중인 브랜치를 깃허브에 올린 적이 없을 때의 안내.</summary>
+        public static string NotPushedText(string branch) => $"「{branch}」 브랜치가 아직 깃허브에 없습니다. 올린 뒤 빌드하세요.";
 
         /// <summary>깃허브에 있는 브랜치 이름. 이름순.</summary>
         public static async Task<List<string>> RemoteBranchesAsync(string root, CancellationToken token)

@@ -97,14 +97,6 @@ namespace TrueBase.Editor.MacBuild
             return open;
         }
 
-        /// <summary>카드 안 작은 묶음의 이름. 앞 묶음과는 선으로 가른다.</summary>
-        public static void Group(string title)
-        {
-            Separator();
-            Heading(title);
-            EditorGUILayout.Space(4);
-        }
-
         public static void Heading(string title) => GUILayout.Label(title, GroupTitle, GUILayout.Height(22));
 
         /// <summary>
@@ -160,10 +152,9 @@ namespace TrueBase.Editor.MacBuild
         /// <summary>목록을 펼쳐 고르는 칸. 눌렸으면 true 와 목록을 띄울 자리.</summary>
         public static bool Dropdown(string label, string value, out Rect field)
         {
-            field = EditorGUI.PrefixLabel(EditorGUILayout.GetControlRect(), new GUIContent(label));
-            var clicked = EditorGUI.DropdownButton(field, new GUIContent(value, value), FocusType.Keyboard);
-            Gap();
-            return clicked;
+            field = EditorGUI.PrefixLabel(EditorGUILayout.GetControlRect(false, 22), new GUIContent(label));
+            field = new Rect(field.x, field.y + 2, field.width, EditorGUIUtility.singleLineHeight);
+            return EditorGUI.DropdownButton(field, new GUIContent(value, value), FocusType.Keyboard);
         }
 
         /// <summary>점과 글자로 상태를 보인다. 기다리는 중이면 점 대신 도는 표시.</summary>

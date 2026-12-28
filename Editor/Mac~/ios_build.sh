@@ -8,7 +8,8 @@
 #  - BUILD_LOCK_HELD=1 (set by build.sh): caller holds the lock and owns the folder;
 #    no snapshot, no locking, build the folder in place.
 #  - App Store Connect key: $ASC_ENV (set by build.sh for a game with its own key) or ~/private_keys/asc.env.
-#  - Team: --team, else ASC_TEAM_ID in that key file, else teamID in ~/Project/BuildOut/ExportOptions.plist.
+#  - Team: --team, else the Xcode project's team (Player Settings › iOS › Signing Team ID), else ASC_TEAM_ID in that key file,
+#    else the team of the signing certificates when all of them are one team. Never guessed: more than one team stops the build.
 #  - Signing certificates: build keychain (keys.sh import-cert), its password in ~/private_keys/build-keychain.pw.
 set -eo pipefail
 SRC=""; UPLOAD=0; BUILD=""; TEAM=""
@@ -19,12 +20,10 @@ SRC="${SRC:A}"
 BIN="${0:A:h}"; ROOT=~/Project/BuildOut; LOGROOT=~/Project/BuildLogs
 KC=~/Library/Keychains/build.keychain-db; KCPW=~/private_keys/build-keychain.pw
 ENVF=${ASC_ENV:-$HOME/private_keys/asc.env}
-[[ -f "$ENVF" ]] || { echo "== App Store Connect 키 없음 — Remote Build 창 설정의 업로드 키에서 등록하세요" >&2; exit 2; }
+[[ -f "$ENVF" ]] || { echo "== App Store Connect 키 없음 — Remote Build 창 설정의 App Store Connect 키에서 등록하세요" >&2; exit 2; }
 source "$ENVF"
-[[ -z "$TEAM" ]] && TEAM=${ASC_TEAM_ID:-}
-[[ -z "$TEAM" && -f "$ROOT/ExportOptions.plist" ]] && TEAM=$(/usr/libexec/PlistBuddy -c "Print :teamID" "$ROOT/ExportOptions.plist" 2>/dev/null || true)
-[[ -n "$TEAM" ]] || { echo "== Apple 팀 ID 없음 — Remote Build 창 설정의 게임 빌드 설정이나 업로드 키에 넣으세요" >&2; exit 2; }
-[[ -f "$KC" && -f "$KCPW" ]] || { echo "== Apple 배포 인증서 없음 — Remote Build 창 설정의 업로드 키에서 등록하세요" >&2; exit 2; }
+TEAM_FROM="게임 저장소의 설정 파일"
+[[ -f "$KC" && -f "$KCPW" ]] || { echo "== Apple 배포 인증서 없음 — Remote Build 창 설정의 Apple 배포 인증서에서 등록하세요" >&2; exit 2; }
 JOB="$ROOT/.jobs/$$"; HELD=${BUILD_LOCK_HELD:-0}
 source "$BIN/lock.sh"
 mkdir -p "$ROOT/.jobs" "$LOGROOT"
@@ -62,6 +61,16 @@ SETTINGS=$(xcodebuild -showBuildSettings -project "$JOB/Unity-iPhone.xcodeproj" 
 BUNDLE=$(print -r -- "$SETTINGS" | awk -F' = ' '/^ *PRODUCT_BUNDLE_IDENTIFIER = /{print $2; exit}')
 APPVER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$JOB/Info.plist" 2>/dev/null || true)
 [[ -n "$BUNDLE" ]] || { echo "번들 ID를 읽지 못함" >&2; exit 1; }
+if [[ -z "$TEAM" ]]; then
+  TEAM=$(print -r -- "$SETTINGS" | awk -F' = ' '/^ *DEVELOPMENT_TEAM = / && !t {t=$2} END{print t}'); TEAM_FROM="Player Settings"
+fi
+if [[ -z "$TEAM" ]]; then TEAM=${ASC_TEAM_ID:-}; TEAM_FROM="App Store Connect 키"; fi
+if [[ -z "$TEAM" ]]; then
+  TEAMS=(${(fu)"$(security find-identity -v -p codesigning "$KC" 2>/dev/null | sed -n 's/.*"Apple Distribution: .*(\([A-Z0-9]\{10\}\))"$/\1/p')"})
+  if (( ${#TEAMS} == 1 )); then TEAM=${TEAMS[1]}; TEAM_FROM="배포 인증서"; fi
+fi
+[[ -n "$TEAM" ]] || { echo "== Apple 팀을 정하지 못함 — Player Settings › iOS › Signing Team ID 를 넣고 커밋하세요" >&2; exit 2; }
+echo "== Apple 팀 $TEAM ($TEAM_FROM)"
 (( HELD )) || build_lock_label "$BUNDLE"
 OUT="$ROOT/$BUNDLE"; LOG="$LOGROOT/$BUNDLE"; mkdir -p "$OUT" "$LOG"
 echo "== 앱 $BUNDLE ${APPVER:+(버전 $APPVER)}"

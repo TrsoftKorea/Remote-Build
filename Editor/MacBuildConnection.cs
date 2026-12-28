@@ -101,18 +101,9 @@ namespace TrueBase.Editor.MacBuild
             EditorUtility.DisplayDialog("이 PC 등록", "터미널에 붙여 넣고 맥 비밀번호를 넣으세요. 명령을 복사해 두었습니다.\n\n" + command, "확인");
         }
 
-        /// <summary>쓸 공개 키 경로. 설정한 키 → 기본 키 → 새로 만든 ed25519 순.</summary>
+        /// <summary>쓸 공개 키 경로. 이 PC 의 기본 키, 없으면 새로 만든 ed25519.</summary>
         private static string EnsureKey()
         {
-            var configured = MacBuildSettings.SshKeyFile;
-            if (configured.Length > 0)
-            {
-                var pub = configured + ".pub";
-                if (!File.Exists(pub))
-                    throw new MacBuildException($"공개 키 파일이 없습니다: {pub}");
-                return pub;
-            }
-
             var sshFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh");
             foreach (var name in new[] { "id_ed25519", "id_ecdsa", "id_rsa" })
             {

@@ -7,7 +7,7 @@
 #      (Play Console user with release rights).
 set -eo pipefail
 KEY=${PLAY_KEY:-~/private_keys/play-service-account.json}
-[[ -f "$KEY" ]] || { echo "== 플레이 서비스 계정 키 없음 — Remote Build 창 설정의 업로드 키에서 등록하세요" >&2; exit 2; }
+[[ -f "$KEY" ]] || { echo "== 플레이 서비스 계정 키 없음 — Remote Build 창 설정의 Google Play 키에서 등록하세요" >&2; exit 2; }
 CMD=$1; PKG=$2
 [[ "$CMD" == check || -n "$PKG" ]] || { echo "사용법: play.sh next|upload <패키지> [aab] [트랙] | check" >&2; exit 2; }
 API="https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PKG"

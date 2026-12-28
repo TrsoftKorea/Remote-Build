@@ -43,16 +43,6 @@ namespace TrueBase.Editor.MacBuild
             set => EditorPrefs.SetString(Prefix + "User", (value ?? "").Trim());
         }
 
-        /// <summary>비우면 ssh 기본 키(~/.ssh/id_ed25519 등)를 쓴다.</summary>
-        public static string KeyFile
-        {
-            get => EditorPrefs.GetString(Prefix + "KeyFile", "");
-            set => EditorPrefs.SetString(Prefix + "KeyFile", (value ?? "").Trim());
-        }
-
-        /// <summary>ssh 에 넘길 키 파일. 이 칸에 토큰을 잘못 넣으면 ssh 가 그 글자를 경고로 찍어 빌드 로그에 남으므로 없는 것으로 본다.</summary>
-        public static string SshKeyFile => MacBuildRemote.LooksLikeToken(KeyFile) ? "" : KeyFile;
-
         public static string RemoteCommand
         {
             get => EditorPrefs.GetString(Prefix + "RemoteCommand", DefaultRemoteCommand);
@@ -77,13 +67,30 @@ namespace TrueBase.Editor.MacBuild
             set => EditorPrefs.SetInt(Prefix + "Format", (int)value);
         }
 
+        /// <summary>지금 플랫폼의 업로드 여부. 플랫폼마다 따로 둔다 — TestFlight 를 켜 둔 채 Android 로 바꿔도 구글 플레이에 올리지 않게.</summary>
         public static bool Upload
         {
-            get => EditorPrefs.GetBool(Prefix + "Upload", true);
-            set => EditorPrefs.SetBool(Prefix + "Upload", value);
+            get
+            {
+                if (Platform == MacBuildPlatform.Ios)
+                    return EditorPrefs.GetBool(Prefix + "Upload", true);
+                // 0.1.5 까지는 값이 하나였고 apk 는 켜져 있어도 올리지 않았다. 처음 읽을 때 한 번 옮긴다.
+                if (!EditorPrefs.HasKey(Prefix + "UploadAndroid"))
+                    EditorPrefs.SetBool(Prefix + "UploadAndroid", Format == MacBuildFormat.Aab && EditorPrefs.GetBool(Prefix + "Upload", true));
+                return EditorPrefs.GetBool(Prefix + "UploadAndroid");
+            }
+            set => EditorPrefs.SetBool(Prefix + (Platform == MacBuildPlatform.Ios ? "Upload" : "UploadAndroid"), value);
         }
 
-        /// <summary>빌드할 깃허브 브랜치. 비우면 현재 커밋. 프로젝트마다 따로, 이 PC 에만 둔다(UserSettings).</summary>
+        /// <summary>없어진 「SSH 키 파일」 칸의 값 가운데 파일 경로가 아닌 것을 지운다 — 그 칸에 토큰을 잘못 넣은 PC 가 있다.</summary>
+        public static void ForgetMisplacedToken()
+        {
+            var value = EditorPrefs.GetString(Prefix + "KeyFile", "");
+            if (value.Length > 0 && !System.IO.File.Exists(value))
+                EditorPrefs.DeleteKey(Prefix + "KeyFile");
+        }
+
+        /// <summary>빌드할 깃허브 브랜치. 비우면 이 PC 에서 작업 중인 브랜치. 프로젝트마다 따로, 이 PC 에만 둔다(UserSettings).</summary>
         public static string Branch
         {
             get => EditorUserSettings.GetConfigValue("TrueBase.MacBuild.Branch") ?? "";

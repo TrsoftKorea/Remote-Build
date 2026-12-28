@@ -17,8 +17,11 @@ namespace TrueBase.Editor.MacBuild
         public MacBuildFormat Format;
         public bool Upload;
 
-        /// <summary>깃허브의 브랜치. 비우면 현재 커밋.</summary>
+        /// <summary>깃허브의 브랜치. 비우면 이 PC 에서 작업 중인 브랜치.</summary>
         public string Branch;
+
+        /// <summary>올리지 않은 커밋이 빠진 채로 빌드할지 묻는다(빠지는 커밋 수). 없으면 묻지 않고 멈춘다 — 사람 없이 부르는 코드가 옛 커밋을 스토어에 올리지 않게.</summary>
+        public Func<int, bool> ConfirmUnpushed;
     }
 
     /// <summary>
@@ -123,6 +126,14 @@ namespace TrueBase.Editor.MacBuild
                 var source = await MacBuildSource.ResolveAsync(ProjectRoot, Options.Branch, Log, token);
                 lock (_gate)
                     _source = source;
+                if (source.Unpushed > 0)
+                {
+                    if (Options.ConfirmUnpushed == null)
+                        throw new MacBuildException($"깃허브에 올리지 않은 커밋이 {source.Unpushed}개 있습니다. 올린 뒤 빌드하세요.");
+                    if (!Options.ConfirmUnpushed(source.Unpushed))
+                        throw new OperationCanceledException();
+                    token.ThrowIfCancellationRequested();
+                }
 
                 SetStage("원격 빌드 명령 확인");
                 var (scripts, scriptsMessage) = await MacBuildScripts.EnsureAsync();
