@@ -12,7 +12,11 @@ CMD=$1; PKG=$2
 [[ "$CMD" == check || -n "$PKG" ]] || { echo "사용법: play.sh next|upload <패키지> [aab] [트랙] | check" >&2; exit 2; }
 API="https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PKG"
 UP="https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/$PKG"
+# The key is unpacked into $TMP. zsh skips the EXIT trap when a signal kills it (PIPE: the PC hung up while
+# this was printing) and when a function fails under errexit (ZERR), so clean up there too.
+# A failing $(...) must not delete what the main shell still reads.
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+trap '(( ZSH_SUBSHELL )) || rm -rf "$TMP"; exit 1' ZERR PIPE HUP INT TERM
 json() { python3 -I -c "import sys,json;d=json.load(open(sys.argv[1]));print(eval(sys.argv[2]))" "$@"; }
 
 # OAuth token (JWT RS256 signed with the service account key).

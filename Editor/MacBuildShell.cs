@@ -151,19 +151,24 @@ namespace TrueBase.Editor.MacBuild
 
         /// <summary>
         /// zsh 스크립트를 맥에 보내 돌리고 출력 줄과 끝 코드를 돌려준다. 스크립트는 명령줄이 아니라 표준 입력으로 가서
-        /// 맥의 임시 파일(본인만 읽음)에 쓰인 뒤 실행되고 지워진다 — 안에 든 비밀번호가 프로세스 목록에 보이지 않고,
-        /// 스크립트 속 명령이 표준 입력을 읽어도 스크립트를 먹지 않는다.
+        /// 맥의 임시 폴더(본인만 읽음)에 쓰인 뒤 실행된다 — 안에 든 비밀번호가 프로세스 목록에 보이지 않고,
+        /// 스크립트 속 명령이 표준 입력을 읽어도 스크립트를 먹지 않는다. 키가 든 중간 파일도 그 폴더(<c>$TB_TMP</c>)에만 만든다.
+        /// 연결이 끊기면 스크립트는 출력하다 꺼져 자기 trap 을 못 돌리므로, 아무것도 출력하지 않는 바깥 명령이 폴더째 지운다.
         /// </summary>
         public static async Task<(int Code, List<string> Lines)> RunRemoteScriptAsync(string script, int timeoutMs = 120_000)
         {
-            const string command = "t=$(mktemp) && cat > \"$t\" && /bin/zsh \"$t\" </dev/null; c=$?; rm -f \"$t\"; exit $c";
+            var data = new UTF8Encoding(false).GetBytes(script.Replace("\r\n", "\n"));
+            // 보내다 끊기면 잘린 스크립트가 온다. 길이가 맞을 때만 돌리고, 이 PC 가 기다리는 시간이 지나면 맥에서도 끈다.
+            var command = "umask 077; TB_TMP=$(mktemp -d) || exit 1; export TB_TMP; cat > \"$TB_TMP/run\"; c=1; " +
+                          $"if [ $(wc -c < \"$TB_TMP/run\") -eq {data.Length} ]; then " +
+                          $"perl -e 'alarm shift; exec @ARGV' {timeoutMs / 1000} /bin/zsh \"$TB_TMP/run\" </dev/null; c=$?; fi; " +
+                          "rm -rf \"$TB_TMP\"; exit $c";
             var lines = new List<string>();
             using var process = StartProcess(Ssh, SshArguments(command));
             process.OutputDataReceived += (_, e) => { if (e.Data != null) lock (lines) lines.Add(e.Data.TrimEnd('\r')); };
             process.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (lines) lines.Add(e.Data.TrimEnd('\r')); };
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
-            var data = new UTF8Encoding(false).GetBytes(script.Replace("\r\n", "\n"));
             await process.StandardInput.BaseStream.WriteAsync(data, 0, data.Length).ConfigureAwait(false);
             process.StandardInput.Close();
             if (!await Task.Run(() => process.WaitForExit(timeoutMs)).ConfigureAwait(false))

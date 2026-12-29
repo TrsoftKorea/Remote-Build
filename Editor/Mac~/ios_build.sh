@@ -108,12 +108,30 @@ echo "== 패키지 받기"
 xcodebuild -resolvePackageDependencies "${PROJ[@]}" -scheme Unity-iPhone > "$LOG/resolve.log" 2>&1
 
 echo "== 아카이브 (약 5분)"
-ARC="$OUT/app.xcarchive"; rm -rf "$ARC"
-xcodebuild archive "${PROJ[@]}" -scheme Unity-iPhone -configuration Release \
-  -destination generic/platform=iOS -archivePath "$ARC" \
-  CURRENT_PROJECT_VERSION="$BUILD" DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
-  OTHER_CODE_SIGN_FLAGS="--keychain $KC" "${AUTH[@]}" > "$LOG/archive.log" 2>&1 \
-  || { grep -E "error:|errSec|^Command .* failed" "$LOG/archive.log" | head -20 || true; echo "== 실패: 로그 $LOG/archive.log"; exit 1; }
+ARC="$OUT/app.xcarchive"
+archive() {
+  rm -rf "$ARC"
+  xcodebuild archive "${PROJ[@]}" -scheme Unity-iPhone -configuration Release \
+    -destination generic/platform=iOS -archivePath "$ARC" \
+    CURRENT_PROJECT_VERSION="$BUILD" DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
+    OTHER_CODE_SIGN_FLAGS="--keychain $KC" "${AUTH[@]}" > "$LOG/archive.log" 2>&1
+}
+# Xcode's ibtool can crash while starting (Xcode 26.3, SIGSEGV in CoreSimulator): the step fails without any error text.
+ibtool_crashed() { grep -qE "^Command Compile(XIB|Storyboard) failed" "$LOG/archive.log" && ! grep -qE "error:|errSec" "$LOG/archive.log"; }
+# What failed: the step, what it printed (its command lines are indented), then every error line.
+archive_errors() {
+  { awk '!NF {b=""; next} /^Command .* failed/ {printf "%s%s\n", b, $0; b=""; next} !/^    / {b = b $0 "\n"}' "$LOG/archive.log"
+    grep -E "error:|errSec" "$LOG/archive.log" || true; } | awk '!seen[$0]++' | cut -c1-400 | head -30
+}
+if ! archive; then
+  if ibtool_crashed; then
+    archive_errors; cp "$LOG/archive.log" "$LOG/archive-crashed.log"
+    echo "== 아카이브 다시 시도 (Xcode 의 화면 파일 변환 도구가 멈춤)"
+    archive || { archive_errors; echo "== 실패: 로그 $LOG/archive.log"; exit 1; }
+  else
+    archive_errors; echo "== 실패: 로그 $LOG/archive.log"; exit 1
+  fi
+fi
 
 echo "== 내보내기"
 EXP="$OUT/ExportOptions.plist"

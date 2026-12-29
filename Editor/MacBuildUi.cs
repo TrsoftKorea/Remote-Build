@@ -190,26 +190,12 @@ namespace TrueBase.Editor.MacBuild
             Gap();
         }
 
-        /// <summary>파일 경로 칸과 찾기 버튼. 새로 골랐으면 true.</summary>
-        /// <param name="folder">찾기 창이 처음 여는 폴더. 비우면 마지막에 쓴 곳.</param>
-        public static bool FileField(string label, ref string path, string extension, string folder = "")
+        /// <summary>이름과 오른쪽 끝의 상태 한 줄.</summary>
+        public static void StateRow(string name, string state, MacBuildTone tone)
         {
-            var picked = false;
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                path = EditorGUILayout.TextField(label, path);
-                if (GUILayout.Button("찾기", GUILayout.Width(50)))
-                {
-                    var chosen = EditorUtility.OpenFilePanel(label, folder, extension);
-                    if (!string.IsNullOrEmpty(chosen))
-                    {
-                        path = chosen;
-                        picked = true;
-                    }
-                    GUI.FocusControl(null);
-                }
-            }
-            return picked;
+            var rect = EditorGUILayout.GetControlRect(false, 20);
+            GUI.Label(rect, name);
+            GUI.Label(rect, state, Toned(Summary, tone));
         }
 
         public static bool Button(string text, bool enabled = true)

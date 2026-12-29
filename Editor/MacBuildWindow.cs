@@ -8,38 +8,25 @@ using UnityEngine;
 namespace TrueBase.Editor.MacBuild
 {
     /// <summary>
-    /// <c>TrueSoft &gt; Remote Build</c> 의 「빌드」와 「설정」 — 깃허브에 올린 커밋 번호를 맥에 보내 맥이 빌드·업로드한다.
-    /// 맥 접속 값은 운영 콘솔에서 저절로 받는다. PC 마다 할 일은 원격 빌드 토큰 넣기와 「이 PC 등록」 한 번이다.
-    /// 빌드할 때마다 쓰는 것은 「빌드」, 처음 한 번 넣는 것은 「설정」 탭에 둔다. 저절로 알 수 있는 값은 묻지 않는다.
+    /// <c>TrueSoft &gt; Remote Build &gt; 빌드</c> — 깃허브에 올린 커밋 번호를 맥에 보내 맥이 빌드·업로드한다.
+    /// 빌드할 때마다 쓰는 것만 둔다. 처음 한 번 넣는 것은 <see cref="MacBuildSettingsWindow"/>. 저절로 알 수 있는 값은 묻지 않는다.
     /// </summary>
     internal sealed class MacBuildWindow : EditorWindow
     {
         private const int ShownLines = 300;
         private const int ShownChars = 12000;
         private const double RecheckSeconds = 600;
-        private const int BuildTab = 0;
-        private const int SettingsTab = 1;
 
-        private static readonly string[] TabNames = { "빌드", "설정" };
         private static readonly string[] PlatformNames = { "iOS", "Android" };
         private static readonly string[] StoreNames = { "구글 플레이", "원스토어" };
         private static readonly string[] FormatNames = { "aab", "apk" };
 
-        [SerializeField] private int _tab;
-        [SerializeField] private bool _showMac;
-        // 다시 컴파일해도 확인 결과를 지킨다. 확인 중 표시는 컴파일로 확인이 끊기면 남지 않아야 한다.
-        [SerializeField] private string _fetchError;
-        [SerializeField] private string _checkMessage;
-        [SerializeField] private double _checkedAt;
-        [SerializeField] private bool _checkOk;
-        [NonSerialized] private bool _checking;
         [NonSerialized] private bool _loadingBranches;
         private List<string> _branches = new List<string>();
         private string _currentBranch = "";
         private string _branchError;
         [NonSerialized] private double _branchesAt = double.MinValue;
         [NonSerialized] private bool _wasActive = true;
-        private Vector2 _settingsScroll;
         private Vector2 _scroll;
         private bool _follow = true;
         private Rect _logRect;
@@ -49,39 +36,22 @@ namespace TrueBase.Editor.MacBuild
         private double _nextRepaint;
 
         [MenuItem("TrueSoft/Remote Build/빌드", priority = 0)]
-        public static void OpenBuild()
-        {
-            var window = Open();
-            // 맥 연결 전이면 빌드할 수 없다 — 설정 탭을 보인다.
-            if (MacBuildSettings.IsConfigured)
-                window._tab = BuildTab;
-            else
-                window.ShowMacSettings();
-        }
-
-        [MenuItem("TrueSoft/Remote Build/설정", priority = 1)]
-        public static void OpenSettings() => Open()._tab = SettingsTab;
-
-        private static MacBuildWindow Open()
-        {
-            var window = GetWindow<MacBuildWindow>("Remote Build");
-            window.minSize = new Vector2(420, 480);
-            return window;
-        }
+        public static void Open() => GetWindow<MacBuildWindow>("Remote Build").minSize = new Vector2(420, 480);
 
         private void OnEnable()
         {
             MacBuildSettings.ForgetMisplacedToken();
-            if (!MacBuildSettings.IsConfigured)
-                ShowMacSettings();
-            CheckIfStale();
+            MacBuildStatus.Changed += Repaint;
+            MacBuildStatus.CheckIfStale();
             LoadBranchesIfStale();
             ReadCurrentBranch();
         }
 
+        private void OnDisable() => MacBuildStatus.Changed -= Repaint;
+
         private void OnFocus()
         {
-            CheckIfStale();
+            MacBuildStatus.CheckIfStale();
             LoadBranchesIfStale();
             ReadCurrentBranch();
         }
@@ -92,17 +62,6 @@ namespace TrueBase.Editor.MacBuild
             if (now - _branchesAt > RecheckSeconds)
                 LoadBranches();
         }
-
-        // 창을 오래 열어 둔 사이 콘솔에서 맥 주소를 바꿨을 수 있다. 컴파일마다 다시 묻지는 않는다.
-        private void CheckIfStale()
-        {
-            var now = EditorApplication.timeSinceStartup;
-            if (NotChecked || now < _checkedAt || now - _checkedAt > RecheckSeconds)
-                Check();
-        }
-
-        // 빌드하는 동안 연 창은 끝날 때까지 확인하지 않는다(Check).
-        private bool NotChecked => !_checkOk && string.IsNullOrEmpty(_checkMessage) && string.IsNullOrEmpty(_fetchError);
 
         private void Update()
         {
@@ -117,22 +76,16 @@ namespace TrueBase.Editor.MacBuild
             {
                 _seenVersion = job.Version;
                 RebuildLogText(job);
-                if (!job.Running && NotChecked)
-                    Check();
+                if (!job.Running)
+                    MacBuildStatus.CheckIfStale();
                 Repaint();
             }
-            else if ((_checking || (job != null && job.Running)) && EditorApplication.timeSinceStartup >= _nextRepaint)
+            else if ((MacBuildStatus.Checking || (job != null && job.Running)) && EditorApplication.timeSinceStartup >= _nextRepaint)
             {
                 // 도는 표시와 걸린 시간. 너무 자주 그리지 않는다.
                 _nextRepaint = EditorApplication.timeSinceStartup + 0.1;
                 Repaint();
             }
-        }
-
-        private void ShowMacSettings()
-        {
-            _tab = SettingsTab;
-            _showMac = true;
         }
 
         private void OnGUI()
@@ -141,148 +94,30 @@ namespace TrueBase.Editor.MacBuild
             var job = MacBuildJob.Current;
             var running = job != null && job.Running;
 
-            var tab = GUILayout.Toolbar(_tab, TabNames, EditorStyles.toolbarButton);
-            if (tab != _tab)
+            using (MacBuildUi.PageScope(GUILayout.ExpandHeight(true)))
             {
-                _tab = tab;
-                GUI.FocusControl(null);
+                DrawConnection();
+                DrawBuild(job, running);
+                if (job != null)
+                    DrawLog(job);
             }
-
-            if (_tab == BuildTab)
-            {
-                using (MacBuildUi.PageScope(GUILayout.ExpandHeight(true)))
-                {
-                    DrawConnection();
-                    DrawBuild(job, running);
-                    if (job != null)
-                        DrawLog(job);
-                }
-                return;
-            }
-
-            _settingsScroll = EditorGUILayout.BeginScrollView(_settingsScroll);
-            using (MacBuildUi.PageScope())
-            {
-                if (running)
-                {
-                    MacBuildUi.Message("빌드하는 동안에는 바꿀 수 없습니다.", MacBuildTone.Warning);
-                    MacBuildUi.Gap();
-                }
-                using (new EditorGUI.DisabledScope(running))
-                {
-                    using (MacBuildUi.Card())
-                        DrawMac();
-                    MacBuildKeysSection.Draw(_checkOk && !_checking);
-                    using (MacBuildUi.Card())
-                        MacBuildProjectSection.Draw();
-                }
-            }
-            EditorGUILayout.EndScrollView();
         }
 
-        // ── 맥 연결 ──
-
-        private (string Text, MacBuildTone Tone) ConnectionState()
+        // 맥 연결은 상태 한 줄만 둔다. 할 일이 있을 때만 설정 창을 여는 버튼이 보인다.
+        private static void DrawConnection()
         {
-            if (_checking)
-                return ("확인 중…", MacBuildTone.Neutral);
-            if (!MacBuildSettings.IsConfigured)
-                return (MacBuildRemote.HasToken ? "연결 값 없음" : "토큰 없음", MacBuildTone.Warning);
-            if (NotChecked)
-                return (MacBuildJob.Current?.Running ?? false ? "빌드 중" : "확인 전", MacBuildTone.Neutral);
-            if (!_checkOk)
-                return ("연결 안 됨", MacBuildTone.Error);
-            if (!MacBuildRemote.HasToken)
-                return ("연결됨, 토큰 없음", MacBuildTone.Warning);
-            return string.IsNullOrEmpty(_fetchError)
-                ? ("연결됨", MacBuildTone.Good)
-                : ("연결됨, 지난번에 받은 값", MacBuildTone.Warning);
-        }
-
-        // 빌드 탭에는 상태 한 줄만 둔다. 할 일이 있을 때만 설정으로 가는 버튼이 보인다.
-        private void DrawConnection()
-        {
-            var (text, tone) = ConnectionState();
+            var (text, tone) = MacBuildStatus.State();
             using (new EditorGUILayout.HorizontalScope())
             {
-                MacBuildUi.StatusLabel("맥 " + text, tone, _checking);
+                MacBuildUi.StatusLabel("맥 " + text, tone, MacBuildStatus.Checking);
                 if ((tone == MacBuildTone.Warning || tone == MacBuildTone.Error) && MacBuildUi.Button("설정 열기"))
                 {
-                    ShowMacSettings();
+                    MacBuildSettingsWindow.Open();
                     GUIUtility.ExitGUI();
                 }
             }
             MacBuildUi.Gap();
             MacBuildUi.Gap();
-        }
-
-        private void DrawMac()
-        {
-            var (state, tone) = ConnectionState();
-            _showMac = MacBuildUi.CardHeader("맥 연결", _showMac, state, tone);
-            if (!_showMac)
-                return;
-
-            EditorGUI.BeginChangeCheck();
-            var token = EditorGUILayout.PasswordField("원격 빌드 토큰", MacBuildRemote.Token);
-            if (EditorGUI.EndChangeCheck())
-                MacBuildRemote.Token = token;
-            EditorHint.Draw("운영 콘솔 설정 › 서비스 연결 › 원격 빌드에서 발급한 토큰");
-
-            if (!string.IsNullOrEmpty(_fetchError) && MacBuildRemote.HasToken)
-                MacBuildUi.Message(MacBuildSettings.IsConfigured ? _fetchError + "\n지난번에 받은 값을 씁니다." : _fetchError, MacBuildTone.Warning);
-            if (!string.IsNullOrEmpty(_checkMessage) && !_checkOk)
-                MacBuildUi.Message(_checkMessage, MacBuildTone.Error);
-
-            MacBuildUi.Gap();
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUILayout.FlexibleSpace();
-                if (MacBuildUi.Button("이 PC 등록", MacBuildSettings.IsConfigured))
-                {
-                    MacBuildConnection.RegisterThisPc();
-                    GUIUtility.ExitGUI();
-                }
-                if (MacBuildUi.Button("다시 확인", !_checking))
-                    Check();
-            }
-        }
-
-        /// <summary>콘솔에서 맥 연결 값을 받고, 그 값으로 접속되는지 본다.</summary>
-        private async void Check()
-        {
-            // 도는 빌드의 취소는 지금 값의 맥으로 간다 — 도는 동안에는 값을 바꾸지 않는다.
-            if (_checking || (MacBuildJob.Current?.Running ?? false))
-                return;
-
-            _checking = true;
-            _checkedAt = EditorApplication.timeSinceStartup;
-            _checkOk = false;
-            _checkMessage = null;
-            MacBuildKeysSection.Reload();
-            var firstTime = !MacBuildSettings.IsConfigured;
-            try
-            {
-                _fetchError = await MacBuildRemote.RefreshAsync();
-                if (MacBuildSettings.IsConfigured)
-                    (_checkOk, _checkMessage) = await MacBuildConnection.CheckAsync();
-            }
-            catch (Exception e)
-            {
-                _checkOk = false;
-                _checkMessage = e.Message;
-            }
-            finally
-            {
-                _checking = false;
-                if (!_checkOk)
-                    _showMac = true;
-                else if (firstTime)
-                    _tab = BuildTab;
-                // 확인하는 사이 창이 닫혔을 수 있다.
-                if (this != null)
-                    Repaint();
-            }
         }
 
         // ── 빌드 ──
@@ -432,7 +267,7 @@ namespace TrueBase.Editor.MacBuild
         private void DrawStart()
         {
             // 확인 중에 시작하면 빌드가 도는 사이 맥 주소가 바뀔 수 있다.
-            if (!MacBuildUi.PrimaryButton("빌드 시작", !_checking && MacBuildSettings.IsConfigured && BranchName.Length > 0))
+            if (!MacBuildUi.PrimaryButton("빌드 시작", !MacBuildStatus.Checking && MacBuildSettings.IsConfigured && BranchName.Length > 0))
                 return;
 
             var options = new MacBuildOptions
