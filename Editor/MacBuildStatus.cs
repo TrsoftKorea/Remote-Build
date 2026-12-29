@@ -64,8 +64,10 @@ namespace TrueBase.Editor.MacBuild
 
             _checking = true;
             _checkedAt = EditorApplication.timeSinceStartup;
+            // 지난 결과를 모두 비운다. 남겨 두면 확인하는 사이 다시 컴파일됐을 때 이미 확인한 것으로 보인다.
             _ok = false;
             _checkMessage = null;
+            _fetchError = null;
             MacBuildKeysSection.Reload();
             Changed?.Invoke();
             try

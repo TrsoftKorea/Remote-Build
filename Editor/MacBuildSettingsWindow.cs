@@ -15,7 +15,11 @@ namespace TrueBase.Editor.MacBuild
         private double _nextRepaint;
 
         [MenuItem("TrueSoft/Remote Build/설정", priority = 1)]
-        public static void Open() => GetWindow<MacBuildSettingsWindow>("Remote Build 설정").minSize = new Vector2(420, 360);
+        public static void Open()
+        {
+            GetWindow<MacBuildSettingsWindow>("Remote Build 설정").minSize = new Vector2(420, 360);
+            MacBuildStatus.CheckNow();
+        }
 
         private static bool Running => MacBuildJob.Current?.Running ?? false;
 

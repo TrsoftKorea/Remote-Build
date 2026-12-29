@@ -32,6 +32,7 @@ namespace TrueBase.Editor.MacBuild
             /// <summary>맥에 등록하고, 알아야 할 것이 있으면 그 글을 돌려준다.</summary>
             public Func<MacBuildTrueOne.Key, string, Task<string>> Send;
             public string Message;
+            public bool Failed;
             public bool Registered;
         }
 
@@ -77,7 +78,7 @@ namespace TrueBase.Editor.MacBuild
                 {
                     var (state, stateTone) = State(item, connected);
                     MacBuildUi.StateRow(item.Name, state, stateTone);
-                    MacBuildUi.Message(item.Message, item.Registered ? MacBuildTone.Warning : MacBuildTone.Error);
+                    MacBuildUi.Message(item.Message, item.Failed ? MacBuildTone.Error : MacBuildTone.Warning);
                 }
                 MacBuildUi.Gap();
                 DrawFetch(connected);
@@ -163,8 +164,11 @@ namespace TrueBase.Editor.MacBuild
             foreach (var item in Items)
             {
                 item.Message = null;
+                item.Failed = false;
                 item.Registered = false;
             }
+            // 다시 컴파일되면 기다리던 브라우저의 답도, 맥에 보내던 키도 끊긴다. 끝날 때까지 미룬다.
+            EditorApplication.LockReloadAssemblies();
             try
             {
                 var game = await MacBuildProjectSection.GameNameAsync();
@@ -192,6 +196,7 @@ namespace TrueBase.Editor.MacBuild
                 _waiting = false;
                 _sending = false;
                 _loadAgain = true;
+                EditorApplication.UnlockReloadAssemblies();
                 InternalEditorUtility.RepaintAllViews();
             }
         }
@@ -205,6 +210,7 @@ namespace TrueBase.Editor.MacBuild
             }
             catch (Exception e)
             {
+                item.Failed = true;
                 item.Message = "등록하지 못했습니다. " + e.Message;
             }
             InternalEditorUtility.RepaintAllViews();

@@ -71,7 +71,7 @@ namespace TrueBase.Editor.MacBuild
                 OpenBrowser($"{BaseUrl}/keys/send?port={port}&state={state}&challenge={challenge}&game={Uri.EscapeDataString(game)}" +
                             $"&kinds={AppleConnect},{AppleCertificate},{GooglePlay},{AndroidSign}");
                 var code = await answer;
-                return await ClaimAsync(code, verifier);
+                return await ClaimAsync(code, verifier, cancel.Token);
             }
             finally
             {
@@ -190,7 +190,7 @@ namespace TrueBase.Editor.MacBuild
 
         // ── 키 받기 ──
 
-        private static async Task<List<Key>> ClaimAsync(string code, string verifier)
+        private static async Task<List<Key>> ClaimAsync(string code, string verifier, CancellationToken cancel)
         {
             var body = JsonConvert.SerializeObject(new Dictionary<string, string> { ["code"] = code, ["verifier"] = verifier });
             using var request = new UnityWebRequest(BaseUrl + "/keys/claim", "POST")
@@ -203,7 +203,8 @@ namespace TrueBase.Editor.MacBuild
             request.SetRequestHeader("Content-Type", "application/json");
             var operation = request.SendWebRequest();
             while (!operation.isDone)
-                await Task.Delay(50);
+                await Task.Delay(50, cancel);
+            cancel.ThrowIfCancellationRequested();
 
             JObject reply = null;
             try

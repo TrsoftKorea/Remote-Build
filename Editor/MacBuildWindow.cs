@@ -36,7 +36,12 @@ namespace TrueBase.Editor.MacBuild
         private double _nextRepaint;
 
         [MenuItem("TrueSoft/Remote Build/빌드", priority = 0)]
-        public static void Open() => GetWindow<MacBuildWindow>("Remote Build").minSize = new Vector2(420, 480);
+        public static void Open()
+        {
+            GetWindow<MacBuildWindow>("Remote Build").minSize = new Vector2(420, 480);
+            // 콘솔에서 바꾼 맥 주소와 폐기한 토큰은 창을 열 때 바로 반영한다.
+            MacBuildStatus.CheckNow();
+        }
 
         private void OnEnable()
         {
