@@ -10,7 +10,7 @@ using UnityEngine;
 namespace TrueBase.Editor.MacBuild
 {
     /// <summary>
-    /// Remote Build 창 설정 탭의 「게임 전용 빌드 함수」. 값은 <c>ProjectSettings/TrueBaseMacBuild.json</c> 에 두고 커밋한다 —
+    /// 원격 빌드 설정 창의 「게임 전용 빌드 함수」. 값은 <c>ProjectSettings/TrueBaseMacBuild.json</c> 에 두고 커밋한다 —
     /// 원격 빌드 명령이 빌드하는 커밋의 이 파일을 읽어, 빈 칸은 기본 빌드 함수를 쓴다.
     /// </summary>
     internal static class MacBuildProjectSection
@@ -73,7 +73,7 @@ namespace TrueBase.Editor.MacBuild
             }
             catch (Exception e)
             {
-                Debug.LogWarning($"[Remote Build] {ConfigPath} 를 읽지 못했습니다: {e.Message}");
+                Debug.LogWarning($"[원격 빌드] {ConfigPath} 를 읽지 못했습니다: {e.Message}");
             }
             return new Config();
         }

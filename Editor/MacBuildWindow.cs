@@ -8,11 +8,14 @@ using UnityEngine;
 namespace TrueBase.Editor.MacBuild
 {
     /// <summary>
-    /// <c>TrueSoft &gt; Remote Build &gt; 빌드</c> — 깃허브에 올린 커밋 번호를 맥에 보내 맥이 빌드·업로드한다.
+    /// <c>TrueSoft &gt; TrueBase &gt; 원격 빌드</c> — 깃허브에 올린 커밋 번호를 맥에 보내 맥이 빌드·업로드한다.
     /// 빌드할 때마다 쓰는 것만 둔다. 처음 한 번 넣는 것은 <see cref="MacBuildSettingsWindow"/>. 저절로 알 수 있는 값은 묻지 않는다.
     /// </summary>
     internal sealed class MacBuildWindow : EditorWindow
     {
+        // SDK 메뉴(가장 큰 값 22) 아래에 구분선을 두고 놓는다. 앞 항목보다 11 이상 커야 구분선이 생긴다.
+        internal const int MenuPriority = 40;
+
         private const int ShownLines = 300;
         private const int ShownChars = 12000;
         private const double RecheckSeconds = 600;
@@ -20,6 +23,10 @@ namespace TrueBase.Editor.MacBuild
         private static readonly string[] PlatformNames = { "iOS", "Android" };
         private static readonly string[] StoreNames = { "구글 플레이", "원스토어" };
         private static readonly string[] FormatNames = { "aab", "apk" };
+        private static readonly string[] TabNames = { "빌드", "파일" };
+
+        [SerializeField] private int _tab;
+        private Vector2 _filesScroll;
 
         [NonSerialized] private bool _loadingBranches;
         private List<string> _branches = new List<string>();
@@ -35,16 +42,18 @@ namespace TrueBase.Editor.MacBuild
         private MacBuildJob _logJob;
         private double _nextRepaint;
 
-        [MenuItem("TrueSoft/Remote Build/빌드", priority = 0)]
+        [MenuItem("TrueSoft/TrueBase/원격 빌드", priority = MenuPriority)]
         public static void Open()
         {
-            GetWindow<MacBuildWindow>("Remote Build").minSize = new Vector2(420, 480);
+            GetWindow<MacBuildWindow>().minSize = new Vector2(420, 480);
             // 콘솔에서 바꾼 맥 주소와 폐기한 토큰은 창을 열 때 바로 반영한다.
             MacBuildStatus.CheckNow();
         }
 
         private void OnEnable()
         {
+            // 열어 둔 창은 패키지를 올려도 옛 제목을 간직한다.
+            titleContent = new GUIContent("원격 빌드");
             MacBuildSettings.ForgetMisplacedToken();
             MacBuildStatus.Changed += Repaint;
             MacBuildStatus.CheckIfStale();
@@ -82,10 +91,13 @@ namespace TrueBase.Editor.MacBuild
                 _seenVersion = job.Version;
                 RebuildLogText(job);
                 if (!job.Running)
+                {
                     MacBuildStatus.CheckIfStale();
+                    MacBuildFiles.Invalidate();
+                }
                 Repaint();
             }
-            else if ((MacBuildStatus.Checking || (job != null && job.Running)) && EditorApplication.timeSinceStartup >= _nextRepaint)
+            else if ((MacBuildStatus.Checking || MacBuildFiles.Loading || (job != null && job.Running)) && EditorApplication.timeSinceStartup >= _nextRepaint)
             {
                 // 도는 표시와 걸린 시간. 너무 자주 그리지 않는다.
                 _nextRepaint = EditorApplication.timeSinceStartup + 0.1;
@@ -102,9 +114,17 @@ namespace TrueBase.Editor.MacBuild
             using (MacBuildUi.PageScope(GUILayout.ExpandHeight(true)))
             {
                 DrawConnection();
-                DrawBuild(job, running);
-                if (job != null)
-                    DrawLog(job);
+                _tab = MacBuildUi.Tabs(_tab, TabNames);
+                if (_tab == 0)
+                {
+                    DrawBuild(job, running);
+                    if (job != null)
+                        DrawLog(job);
+                }
+                else
+                {
+                    DrawFiles(job, running);
+                }
             }
         }
 
@@ -248,7 +268,7 @@ namespace TrueBase.Editor.MacBuild
             if (Uploadable)
             {
                 var rect = EditorGUI.PrefixLabel(EditorGUILayout.GetControlRect(), new GUIContent("업로드"));
-                var upload = EditorGUI.ToggleLeft(rect, android ? "구글 플레이 내부 테스트" : "TestFlight", MacBuildSettings.Upload);
+                var upload = EditorGUI.ToggleLeft(rect, android ? "구글 플레이 앱 번들" : "TestFlight", MacBuildSettings.Upload);
                 if (upload != MacBuildSettings.Upload)
                     MacBuildSettings.Upload = upload;
             }
@@ -294,36 +314,122 @@ namespace TrueBase.Editor.MacBuild
 
         private static void DrawRunning(MacBuildJob job)
         {
+            var progress = job.Progress;
             using (new EditorGUILayout.HorizontalScope())
             {
-                MacBuildUi.StatusLabel(job.Stage, MacBuildTone.Neutral, true);
+                MacBuildUi.StatusLabel(progress?.Waiting ?? progress?.Name ?? job.Stage, MacBuildTone.Neutral, true);
                 DrawElapsed(job);
                 if (MacBuildUi.Button("취소"))
                     job.Cancel();
             }
+            if (progress is { } p)
+                MacBuildUi.ProgressRow(p.Fraction, p.Count > 1 ? $"전체 {p.Count}단계 중 {p.Number}단계" : job.Options.File?.Name ?? "", $"{Mathf.FloorToInt(p.Fraction * 100)}%", RemainingText(p.Remaining));
             DrawSource(job);
         }
 
+        private static string RemainingText(TimeSpan? remaining) =>
+            remaining is { } time ? $"약 {Math.Max(1, (int)Math.Ceiling(time.TotalMinutes))}분 남음" : "";
+
         private static void DrawResult(MacBuildJob job)
         {
+            var uploadOnly = job.Options.File != null;
+            var file = MacBuildFile.From(job);
             using (MacBuildUi.Card())
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     if (job.Succeeded)
-                        MacBuildUi.StatusLabel("빌드 끝남", MacBuildTone.Good);
+                        MacBuildUi.StatusLabel(uploadOnly ? "업로드 끝남" : "빌드 끝남", MacBuildTone.Good);
                     else if (job.Canceled)
                         MacBuildUi.StatusLabel("취소됨", MacBuildTone.Neutral);
                     else
-                        MacBuildUi.StatusLabel("빌드 실패", MacBuildTone.Error);
+                        MacBuildUi.StatusLabel(uploadOnly ? "업로드 실패" : job.Progress is { } p ? p.Name + "에서 실패" : "빌드 실패", MacBuildTone.Error);
                     DrawElapsed(job);
                 }
                 if (job.Succeeded)
-                    MacBuildUi.Message(job.Result);
+                    MacBuildUi.Message(uploadOnly ? file.Name : job.Result);
                 else if (!job.Canceled)
                     MacBuildUi.Message(job.Error, MacBuildTone.Error);
                 DrawSource(job);
+                // 파일은 만들었는데 올리지 않았거나 올리다 멈췄다. 다시 빌드하지 않고 그 파일을 올린다.
+                if (file != null && file.Uploadable && !(job.Succeeded && job.Options.Upload))
+                {
+                    MacBuildUi.Gap();
+                    if (MacBuildUi.RightButton("올리기", !MacBuildStatus.Checking))
+                        Upload(file);
+                }
             }
+        }
+
+        // ── 파일 ──
+
+        private void DrawFiles(MacBuildJob job, bool running)
+        {
+            if (running)
+            {
+                using (MacBuildUi.Card())
+                    DrawRunning(job);
+            }
+            else if (job?.Options.File != null)
+            {
+                DrawResult(job);
+            }
+
+            if (!MacBuildFiles.Loaded && !MacBuildFiles.Loading && MacBuildFiles.Error == null && MacBuildSettings.IsConfigured && !MacBuildStatus.Checking
+                && Event.current.type == EventType.Layout)
+                MacBuildFiles.Load();
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                MacBuildUi.Heading("맥에 있는 빌드 파일");
+                GUILayout.FlexibleSpace();
+                if (MacBuildUi.Button(MacBuildFiles.Loading ? "받는 중…" : "새로고침", !MacBuildFiles.Loading && MacBuildSettings.IsConfigured))
+                    MacBuildFiles.Load();
+            }
+            MacBuildUi.Gap();
+
+            if (MacBuildFiles.Error != null)
+            {
+                MacBuildUi.Message(MacBuildFiles.Error, MacBuildTone.Error);
+                return;
+            }
+            if (MacBuildFiles.Files.Count == 0)
+            {
+                if (MacBuildFiles.Loaded)
+                    MacBuildUi.Message("빌드한 파일이 없습니다.");
+                return;
+            }
+
+            _filesScroll = EditorGUILayout.BeginScrollView(_filesScroll, GUILayout.ExpandHeight(true));
+            foreach (var file in MacBuildFiles.Files)
+                DrawFile(file, running);
+            EditorGUILayout.EndScrollView();
+        }
+
+        private static void DrawFile(MacBuildFile file, bool running)
+        {
+            using (MacBuildUi.Card())
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    var store = file.Platform == MacBuildPlatform.Ios ? PlatformNames[0] : StoreNames[(int)file.Store];
+                    MacBuildUi.RowTitle(file.Version.Length > 0 ? $"{store}   {file.Version} ({file.Build})" : $"{store}   빌드 {file.Build}");
+                    if (file.Uploaded is { } at)
+                        MacBuildUi.RowState($"{at:M월 d일} 올림", MacBuildTone.Good);
+                    else if (file.Uploadable && MacBuildUi.Button("올리기", !running && !MacBuildStatus.Checking))
+                        Upload(file);
+                }
+                MacBuildUi.RowDetail($"{file.Made:M월 d일 HH:mm}    {file.Bytes / 1048576f:0}MB    {file.Name}");
+                if (file.Commit.Length > 0)
+                    MacBuildUi.RowDetail(file.Commit);
+            }
+        }
+
+        private static void Upload(MacBuildFile file)
+        {
+            if (EditorUtility.DisplayDialog("빌드 파일 올리기", $"{file.Name} 파일을 {file.Destination}에 올릴까요?", "올리기", "취소"))
+                MacBuildJob.Start(MacBuildOptions.ForFile(file));
+            GUIUtility.ExitGUI();
         }
 
         private static void DrawElapsed(MacBuildJob job)

@@ -31,6 +31,12 @@ namespace TrueBase.Editor.MacBuild
         private const string FolderInPackage = "Editor/Mac~";
         private const string BuildScript = "build.sh";
 
+        /// <summary>구글 플레이에 앱 번들만 올리고 파일 목록(files.sh)이 있는 첫 판. 그 앞의 명령은 내부 테스트에 바로 출시한다.</summary>
+        public const int BundleOnlyVersion = 10;
+
+        /// <summary>마지막 <see cref="EnsureAsync"/> 가 끝난 뒤 맥에 있는 명령의 판. 알아내지 못했으면 0.</summary>
+        public static int RemoteVersion { get; private set; }
+
         /// <summary>원격 빌드 명령 폴더. 콘솔에 적힌 빌드 명령이 <c>build.sh</c> 가 아니면 패키지가 관리하지 않는 명령이라 null.</summary>
         public static string RemoteFolder
         {
@@ -63,7 +69,7 @@ namespace TrueBase.Editor.MacBuild
                 var version = versionLines.FirstOrDefault()?.Trim() ?? "";
                 var hash = versionLines.Length > 1 ? versionLines[1].Trim() : "";
                 if (!int.TryParse(version, out _) || !hash.StartsWith("sha256:", StringComparison.Ordinal) || hash.Any(char.IsWhiteSpace))
-                    return (MacScriptsState.Failed, $"패키지의 원격 빌드 명령 판을 읽지 못했습니다: {version}");
+                    return Failed($"패키지의 원격 빌드 명령 판을 읽지 못했습니다: {version}");
                 var mayInstall = published || allowDevPackage;
 
                 var files = Directory.GetFiles(local).Select(Path.GetFileName).Where(n => n != "VERSION").OrderBy(n => n).ToArray();
@@ -112,6 +118,7 @@ namespace TrueBase.Editor.MacBuild
                 var result = lines.LastOrDefault(l => l.StartsWith("TB_SCRIPTS ", StringComparison.Ordinal))?.Split(' ');
                 if (code == 0 && result != null)
                 {
+                    RemoteVersion = int.TryParse(result[result.Length - 1], out var remote) ? remote : 0;
                     switch (result[1])
                     {
                         case "same":
@@ -126,12 +133,18 @@ namespace TrueBase.Editor.MacBuild
                                 : $"원격 빌드 명령을 새 판으로 바꿨습니다(판 {result[2]} → {result[3]}).");
                     }
                 }
-                return (MacScriptsState.Failed, "원격 빌드 명령을 바꾸지 못했습니다. " + string.Join(" ", lines.Skip(Math.Max(0, lines.Count - 5))));
+                return Failed("원격 빌드 명령을 바꾸지 못했습니다. " + string.Join(" ", lines.Skip(Math.Max(0, lines.Count - 5))));
             }
             catch (Exception e) when (e is MacBuildException || e is IOException || e is InvalidOperationException)
             {
-                return (MacScriptsState.Failed, "원격 빌드 명령을 바꾸지 못했습니다. " + e.Message);
+                return Failed("원격 빌드 명령을 바꾸지 못했습니다. " + e.Message);
             }
+        }
+
+        private static (MacScriptsState State, string Message) Failed(string message)
+        {
+            RemoteVersion = 0;
+            return (MacScriptsState.Failed, message);
         }
 
         /// <summary>개발 중인 패키지의 명령을 맥에 올려 시험한다. 메뉴·창에는 없고 에디터 브릿지로 부른다.</summary>
@@ -142,7 +155,7 @@ namespace TrueBase.Editor.MacBuild
             static async Task Run()
             {
                 var (state, message) = await EnsureAsync(allowDevPackage: true);
-                UnityEngine.Debug.Log($"[Remote Build] 원격 빌드 명령 {state}: {message}");
+                UnityEngine.Debug.Log($"[원격 빌드] 원격 빌드 명령 {state}: {message}");
             }
         }
 

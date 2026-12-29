@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Prints an App Store Connect API JWT (ES256, 10 min) from $ASC_ENV or ~/private_keys/asc.env.
+source "${0:A:h}/report.sh"
 ENVF=${ASC_ENV:-$HOME/private_keys/asc.env}
-[[ -f "$ENVF" ]] || { echo "App Store Connect 키 없음: $ENVF" >&2; exit 2; }
+[[ -f "$ENVF" ]] || { fail "App Store Connect 키가 없습니다. 원격 빌드 설정 창에서 가져오세요."; exit 2; }
 source "$ENVF"
 b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 now=$(date +%s)

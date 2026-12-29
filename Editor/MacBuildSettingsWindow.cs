@@ -4,7 +4,7 @@ using UnityEngine;
 namespace TrueBase.Editor.MacBuild
 {
     /// <summary>
-    /// <c>TrueSoft &gt; Remote Build &gt; 설정</c> — 처음 한 번 넣거나 가끔 바꾸는 것. 맥 접속 값은 운영 콘솔에서 저절로 받고,
+    /// <c>TrueSoft &gt; TrueBase &gt; 원격 빌드 설정</c> — 처음 한 번 넣거나 가끔 바꾸는 것. 맥 접속 값은 운영 콘솔에서 저절로 받고,
     /// PC 마다 할 일은 원격 빌드 토큰 넣기와 「이 PC 등록」 한 번이다. 빌드할 때마다 쓰는 것은 <see cref="MacBuildWindow"/>.
     /// </summary>
     internal sealed class MacBuildSettingsWindow : EditorWindow
@@ -14,10 +14,10 @@ namespace TrueBase.Editor.MacBuild
         private bool _wasRunning;
         private double _nextRepaint;
 
-        [MenuItem("TrueSoft/Remote Build/설정", priority = 1)]
+        [MenuItem("TrueSoft/TrueBase/원격 빌드 설정", priority = MacBuildWindow.MenuPriority + 1)]
         public static void Open()
         {
-            GetWindow<MacBuildSettingsWindow>("Remote Build 설정").minSize = new Vector2(420, 360);
+            GetWindow<MacBuildSettingsWindow>().minSize = new Vector2(420, 360);
             MacBuildStatus.CheckNow();
         }
 
@@ -25,6 +25,7 @@ namespace TrueBase.Editor.MacBuild
 
         private void OnEnable()
         {
+            titleContent = new GUIContent("원격 빌드 설정");
             MacBuildSettings.ForgetMisplacedToken();
             MacBuildStatus.Changed += OnStatusChanged;
             MacBuildStatus.CheckIfStale();

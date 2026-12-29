@@ -14,12 +14,12 @@ namespace TrueBase.Editor.MacBuild
         Error,
     }
 
-    /// <summary>Remote Build 창의 공용 부품. 색·여백·글자 크기는 여기서만 정한다.</summary>
+    /// <summary>원격 빌드 창의 공용 부품. 색·여백·글자 크기는 여기서만 정한다.</summary>
     internal static class MacBuildUi
     {
         public const float LabelWidth = 128;
 
-        private static GUIStyle _page, _card, _title, _group, _summary, _status, _primary, _log;
+        private static GUIStyle _page, _card, _title, _group, _summary, _status, _detail, _primary, _log;
         private static readonly Dictionary<(GUIStyle Style, MacBuildTone Tone, bool Dark), GUIStyle> _toned =
             new Dictionary<(GUIStyle, MacBuildTone, bool), GUIStyle>();
 
@@ -36,6 +36,7 @@ namespace TrueBase.Editor.MacBuild
         private static GUIStyle GroupTitle => _group ??= new GUIStyle(EditorStyles.label) { fontSize = 13 };
         private static GUIStyle Summary => _summary ??= new GUIStyle(EditorStyles.label) { alignment = TextAnchor.MiddleRight };
         private static GUIStyle Status => _status ??= new GUIStyle(EditorStyles.label) { fontSize = 13, clipping = TextClipping.Clip };
+        private static GUIStyle Detail => _detail ??= new GUIStyle(EditorStyles.miniLabel) { clipping = TextClipping.Clip };
         private static GUIStyle Primary => _primary ??= new GUIStyle(GUI.skin.button) { fontSize = 14 };
 
         public static GUIStyle Log => _log ??= new GUIStyle(EditorStyles.wordWrappedMiniLabel) { padding = new RectOffset(4, 4, 4, 4) };
@@ -149,6 +150,26 @@ namespace TrueBase.Editor.MacBuild
             return picked;
         }
 
+        /// <summary>창 위쪽에서 화면을 바꾸는 탭.</summary>
+        public static int Tabs(int index, string[] names)
+        {
+            var picked = GUILayout.Toolbar(index, names, GUILayout.Height(24));
+            EditorGUILayout.Space(10);
+            return picked;
+        }
+
+        /// <summary>목록 한 줄의 이름. 오른쪽 끝에 상태나 버튼이 온다.</summary>
+        public static void RowTitle(string text) =>
+            GUILayout.Label(new GUIContent(text, text), Status, GUILayout.Height(22), GUILayout.MinWidth(0), GUILayout.ExpandWidth(true));
+
+        /// <summary>목록 한 줄의 오른쪽 끝 상태.</summary>
+        public static void RowState(string text, MacBuildTone tone) =>
+            GUILayout.Label(text, Toned(Summary, tone), GUILayout.Height(22), GUILayout.ExpandWidth(false));
+
+        /// <summary>목록 한 줄 아래의 작은 글. 넘치면 자른다. 다 보려면 마우스를 올린다.</summary>
+        public static void RowDetail(string text) =>
+            GUILayout.Label(new GUIContent(text, text), Detail, GUILayout.MinWidth(0), GUILayout.ExpandWidth(true));
+
         /// <summary>목록을 펼쳐 고르는 칸. 눌렸으면 true 와 목록을 띄울 자리.</summary>
         public static bool Dropdown(string label, string value, out Rect field)
         {
@@ -172,6 +193,21 @@ namespace TrueBase.Editor.MacBuild
             }
             // 남은 폭을 다 쓰고 넘치면 자른다. 다 보려면 마우스를 올린다.
             GUILayout.Label(new GUIContent(text, text), Status, GUILayout.Height(22), GUILayout.MinWidth(0), GUILayout.ExpandWidth(true));
+        }
+
+        /// <summary>전체 진행 막대. 아래 줄 왼쪽에 단계, 오른쪽 끝에 퍼센트, 그 앞에 남은 시간.</summary>
+        public static void ProgressRow(float fraction, string step, string percent, string remaining)
+        {
+            EditorGUILayout.Space(4);
+            var bar = EditorGUILayout.GetControlRect(false, 8);
+            var dark = EditorGUIUtility.isProSkin;
+            EditorGUI.DrawRect(bar, dark ? new Color(1, 1, 1, 0.12f) : new Color(0, 0, 0, 0.14f));
+            EditorGUI.DrawRect(new Rect(bar.x, bar.y, bar.width * Mathf.Clamp01(fraction), bar.height), dark ? new Color(0.30f, 0.58f, 0.95f) : new Color(0.16f, 0.45f, 0.85f));
+            var row = EditorGUILayout.GetControlRect(false, 20);
+            GUI.Label(row, step);
+            GUI.Label(row, percent, Summary);
+            if (!string.IsNullOrEmpty(remaining))
+                GUI.Label(new Rect(row.x, row.y, row.width - 48, row.height), remaining, Summary);
         }
 
         /// <summary>상태 아래에 붙는 설명이나 까닭.</summary>

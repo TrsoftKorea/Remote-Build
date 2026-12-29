@@ -20,7 +20,7 @@ namespace TrueBase.Editor.MacBuild
     /// </summary>
     public static class MacBuildEntry
     {
-        private const string Tag = "[Remote Build]";
+        private const string Tag = "[원격 빌드]";
 
         [Serializable]
         private class Signing

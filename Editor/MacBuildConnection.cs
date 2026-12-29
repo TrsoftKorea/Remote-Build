@@ -39,9 +39,9 @@ namespace TrueBase.Editor.MacBuild
                 if (message != null)
                 {
                     if (state == MacScriptsState.Failed)
-                        UnityEngine.Debug.LogWarning("[Remote Build] " + message);
+                        UnityEngine.Debug.LogWarning("[원격 빌드] " + message);
                     else
-                        UnityEngine.Debug.Log("[Remote Build] " + message);
+                        UnityEngine.Debug.Log("[원격 빌드] " + message);
                 }
                 if (text.Contains("script-ok") || state == MacScriptsState.Installed)
                     return (true, "연결됨");
@@ -62,7 +62,7 @@ namespace TrueBase.Editor.MacBuild
         {
             if (!MacBuildSettings.IsConfigured)
             {
-                EditorUtility.DisplayDialog("Remote Build", "맥 연결 값을 아직 받지 못했습니다.", "확인");
+                EditorUtility.DisplayDialog("원격 빌드", "맥 연결 값을 아직 받지 못했습니다.", "확인");
                 return;
             }
 
@@ -73,7 +73,7 @@ namespace TrueBase.Editor.MacBuild
             }
             catch (MacBuildException e)
             {
-                EditorUtility.DisplayDialog("Remote Build", e.Message, "확인");
+                EditorUtility.DisplayDialog("원격 빌드", e.Message, "확인");
                 return;
             }
 

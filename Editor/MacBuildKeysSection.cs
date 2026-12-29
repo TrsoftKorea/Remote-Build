@@ -13,7 +13,7 @@ using UnityEngine;
 namespace TrueBase.Editor.MacBuild
 {
     /// <summary>
-    /// Remote Build 창 설정 탭의 키 카드. 맥에 무엇이 있는지 저절로 보이고, 트루원에 보관한 키를 받아 맥에 등록한다(<see cref="MacBuildTrueOne"/>).
+    /// 원격 빌드 설정 창의 키 카드. 맥에 무엇이 있는지 저절로 보이고, 트루원에 보관한 키를 받아 맥에 등록한다(<see cref="MacBuildTrueOne"/>).
     /// 스토어 키는 이 게임 몫으로 맥에 보낸다(<c>~/.truebase/keys/&lt;저장소 이름&gt;/</c> — 없으면 맥 기본 키). 서명 인증서는 맥의 빌드 키체인 하나에,
     /// Android 서명은 <c>~/.truebase/signing/&lt;저장소 이름&gt;.keystore·.json</c> 에 둔다. 키와 비밀번호는 이 PC 에 저장하지 않는다.
     /// 보내면 맥이 먼저 확인해 보고, 안 되면 저장하지 않는다. 확인하는 동안의 파일은 <c>$TB_TMP</c> 에만 둔다(<see cref="MacBuildShell.RunRemoteScriptAsync"/>).
@@ -98,7 +98,7 @@ namespace TrueBase.Editor.MacBuild
                 return;
             }
 
-            if (MacBuildUi.RightButton(_sending ? "맥에 등록하는 중…" : "트루원에서 가져오기", connected && !_sending && !_loading))
+            if (MacBuildUi.RightButton(_sending ? "맥에 등록하는 중…" : "가져오기", connected && !_sending && !_loading))
                 Fetch();
             MacBuildUi.Message(_error, MacBuildTone.Error);
         }

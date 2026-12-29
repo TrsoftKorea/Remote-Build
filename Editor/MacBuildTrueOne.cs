@@ -180,7 +180,7 @@ namespace TrueBase.Editor.MacBuild
 
         private static async Task ReplyAsync(NetworkStream stream, string status, string message)
         {
-            var body = Encoding.UTF8.GetBytes("<!doctype html><html lang=\"ko\"><meta charset=\"utf-8\"><title>Remote Build</title>" +
+            var body = Encoding.UTF8.GetBytes("<!doctype html><html lang=\"ko\"><meta charset=\"utf-8\"><title>원격 빌드</title>" +
                                               $"<body style=\"font-family:sans-serif;padding:48px;text-align:center\"><p>{message}</p></body></html>");
             var head = Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {body.Length}\r\n" +
                                                "Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n");

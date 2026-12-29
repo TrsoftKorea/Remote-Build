@@ -1,6 +1,6 @@
-# Remote Build
+# 원격 빌드
 
-유니티 에디터의 메뉴 하나로 맥에 출시용 빌드를 맡기고 스토어에 올립니다. 깃허브에 올린 커밋 번호를 ssh로 맥에 보내면, 맥이 그 커밋을 받아 iOS·Android로 빌드하고 TestFlight·Google Play 내부 테스트에 올립니다.
+유니티 에디터의 메뉴 하나로 맥에 출시용 빌드를 맡기고 스토어에 올립니다. 깃허브에 올린 커밋 번호를 ssh로 맥에 보내면, 맥이 그 커밋을 받아 iOS·Android로 빌드하고 TestFlight·Google Play 앱 번들에 올립니다.
 
 ## 설치
 
@@ -10,11 +10,24 @@ Package Manager의 **Add package from git URL**에 아래 주소를 넣습니다
 https://github.com/TrsoftKorea/TrueBase-MacBuild.git
 ```
 
-새 버전을 받을 때는 Package Manager에서 **Remote Build**를 고르고 **Update**를 누릅니다. 주소 끝에 버전을 붙여 설치했으면 위 주소로 다시 추가합니다.
+새 버전을 받을 때는 Package Manager에서 **원격 빌드**를 고르고 **Update**를 누릅니다. 주소 끝에 버전을 붙여 설치했으면 위 주소로 다시 추가합니다.
 
-빌드는 메뉴 **TrueSoft > Remote Build > 빌드**에서, 맥 연결과 키 등록은 **TrueSoft > Remote Build > 설정**에서 합니다. 쓰는 법은 [원격 빌드 가이드](https://base.truesoft.kr/docs/guide/start/mac-build.html)를 참고하세요.
+빌드는 메뉴 **TrueSoft > TrueBase > 원격 빌드**에서, 맥 연결과 키 등록은 **TrueSoft > TrueBase > 원격 빌드 설정**에서 합니다. 쓰는 법은 [원격 빌드 가이드](https://base.truesoft.kr/docs/guide/start/mac-build.html)를 참고하세요.
 
 ## 업데이트 내역
+
+### 0.1.9
+
+- 메뉴를 `TrueSoft > TrueBase > 원격 빌드`와 `원격 빌드 설정`으로 옮김. 창과 패키지 이름도 「원격 빌드」
+- 빌드가 실패하면 멈춘 단계와 원인을 창에 표시
+- 빌드 창에 「파일」 탭 추가. 맥에 있는 빌드 파일을 보고, 올리지 않은 파일을 다시 빌드하지 않고 올림
+- iOS도 빌드한 파일을 하나씩 남김. 맥에는 플랫폼과 스토어마다 최근 10개를 둠
+- 올리지 않은 빌드도 빌드 번호를 하나씩 씀
+- 빌드하는 동안 전체 진행 막대와 단계, 남은 시간을 표시. 남은 시간은 같은 플랫폼과 스토어로 한 번 빌드한 뒤부터 보임
+- Google Play는 내부 테스트에 출시하지 않고 앱 번들에만 올림. 출시는 Play Console에서 함. 맥의 빌드 명령이 바뀌는 것이라 0.1.8 이하의 창에서 올려도 같음
+- Google Play에서 심사 중인 변경이 있으면 올리지 않고 멈춤. 전에는 올리면서 심사가 취소될 수 있었음
+- 빌드하는 도중 맥과 연결이 끊긴 것과 처음부터 접속하지 못한 것을 구분해 표시
+- 설정 창의 버튼 이름을 「가져오기」로 줄임
 
 ### 0.1.8
 

@@ -10,6 +10,7 @@ build_lock() {
     if [[ -n "$opid" ]] && ! kill -0 "$opid" 2>/dev/null; then
       echo "== 끝난 빌드의 잠금을 치움"; rm -rf "$BUILD_LOCK"; continue
     fi
+    (( waited == 0 )) && typeset -f step > /dev/null && step wait
     (( waited % 30 == 0 )) && echo "== 다른 빌드 진행 중 (${owner#* }) — 끝나면 시작합니다 (${waited}초 대기)"
     sleep 5; waited=$((waited+5))
   done
